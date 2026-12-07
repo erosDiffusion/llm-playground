@@ -16,7 +16,8 @@ Test patterns (all periods kept under the 32768 us counter limit):
     rightonly right open, left closed           -> left eye sees black
     alt3d     classic 59.94 Hz L/R alternation -> screen looks dark/flickery
     clear2d   spec 2D marker (left open offset 0xFFFF), both lenses open
-    off       stop the beacon (display identity + train stay on)
+    off       idle: 2D marker beacon, both lenses open — the broadcast and sync train
+              are NEVER torn down, so the glasses can associate at any moment
 """
 import json
 import os
@@ -28,7 +29,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import bt3dd
-from bt3dd import (HCISocket, op, beacon_payload, grid_reference, setup, csb_start, csb_stop,
+from bt3dd import (HCISocket, op, beacon_payload, grid_reference, setup, csb_start,
                    restore, tune_scans, restore_scans, read_clock, packet_mask,
                    EV_SYNC_TRAIN_COMPLETE)
 
@@ -61,7 +62,9 @@ class Cfg:
     service_data = 0
     packet = 'DM1'
     retx = None
-    afh_assess = None
+    afh_assess = 0   # FREEZE the CSB channel map (opus 2026-12-07: event 0x55 = the controller's
+                     # own interference assessment kept rewriting the 79-channel map mid-session;
+                     # locked glasses keep the old map and then miss every beacon = "hit or miss")
     afh_all = True
     data_first = False
     fragment = 3
@@ -82,7 +85,9 @@ class State:
         self.error = None
         self.invert = True   # SSG-4100GB reads the window fields swapped — user-verified
                              # 2026-12-06: with INVERT, red-in-front/blue-behind = correct depth
-        self.stereo = {'active': False, 'period_us': 16667, 'lastL': None, 'lastR': None, 'frames': 0}
+        self.stereo = {'active': False, 'period_us': 16667, 'lastL': None, 'lastR': None,
+                       'frames': 0, 'skew': None, 't0': None}
+        self.csb = False
 
 
 STATE = State()
@@ -104,27 +109,51 @@ def udp_loop():
             return
         try:
             msg = json.loads(data)
+            if not isinstance(msg, dict):
+                continue
         except ValueError:
             continue
         t = msg.get('type')
-        if t == 'hello':
-            with STATE.lock:
-                STATE.stereo = {'active': True, 'period_us': int(msg.get('period_us', 16667)),
-                                'lastL': None, 'lastR': None, 'frames': 0, 'origin': None}
-            log_event('STEREO: renderer hello (period %d us)' % STATE.stereo['period_us'])
-        elif t == 'switch':
-            with STATE.lock:
-                st = STATE.stereo
-                if st['active']:
-                    st['frames'] += 1
-                    if msg.get('eye') == 'L':
-                        st['lastL'] = msg.get('epoch')
-                    else:
-                        st['lastR'] = msg.get('epoch')
-        elif t == 'bye':
-            with STATE.lock:
-                STATE.stereo['active'] = False
-            log_event('STEREO: renderer stopped')
+        rx = time.time()
+        try:
+            if t == 'hello':
+                try:
+                    p = int(float(msg['period_us']))
+                except (KeyError, TypeError, ValueError):
+                    log_event('STEREO: hello without valid period_us - IGNORED')
+                    continue
+                if not 8000 <= p <= 32700:
+                    log_event('STEREO: hello period %d us outside 8000..32700 - IGNORED' % p)
+                    continue
+                with STATE.lock:
+                    STATE.stereo = {'active': True, 'period_us': p, 'lastL': None, 'lastR': None,
+                                    'frames': 0, 'skew': None, 't0': time.monotonic(), 'origin': None}
+                log_event('STEREO: renderer hello (period %d us)' % p)
+            elif t == 'switch':
+                with STATE.lock:
+                    st = STATE.stereo
+                    if st['active']:
+                        st['frames'] += 1
+                        try:
+                            ep = float(msg.get('epoch'))
+                        except (TypeError, ValueError):
+                            ep = rx
+                        if abs(rx - ep) > 5.0:
+                            ep = rx          # foreign clock or ms-units -> arrival time, no skew
+                        else:
+                            d = rx - ep      # transit + clock error; slowly-forgetting min
+                            st['skew'] = d if st.get('skew') is None else min(st['skew'] + 1e-6, d)
+                            ep += st['skew']
+                        if str(msg.get('eye', '')).upper().startswith('L'):
+                            st['lastL'] = ep
+                        else:
+                            st['lastR'] = ep
+            elif t == 'bye':
+                with STATE.lock:
+                    STATE.stereo['active'] = False
+                log_event('STEREO: renderer stopped')
+        except Exception as e:
+            log_event('udp msg error: %s: %s' % (type(e).__name__, e))
 
 
 def payload_for(mode, t_mode):
@@ -172,7 +201,11 @@ def beacon_loop():
     last_period = None
     next_update = 0.0
     fails = 0
-    csb_active = False
+    csb_active = True      # setup() above already ran csb_start + sync train: the broadcast is
+                           # NEVER torn down anymore — glasses may associate at any time and the
+                           # train must be up for them to lock (0x0C = Command Disallowed when not)
+    STATE.csb = True
+    next_cod_check = 0.0
 
     def ensure_csb():
         nonlocal csb_active, origin, last_period
@@ -181,15 +214,13 @@ def beacon_loop():
             st, _ = h.cmd(op(1, 0x43), b'', 'start sync train')
             log_event('beacon restarted (train status 0x%02X)' % st)
             csb_active = True
+            STATE.csb = True
         origin = read_clock(h)
         last_period = None
 
-    def stop_csb():
-        nonlocal csb_active
-        if csb_active:
-            csb_stop(h)
-            csb_active = False
-            log_event('beacon stopped')
+    # NOTE: there is deliberately no stop_csb here anymore — tearing the broadcast down
+    # killed the train (train-start then answers 0x0C Command Disallowed) and dropped any
+    # glasses that had locked on; the idle state is the 2D marker beacon instead.
 
     while True:
         try:
@@ -197,7 +228,15 @@ def beacon_loop():
             with STATE.lock:
                 mode = STATE.mode
             if mode == 'off' and not STATE.stereo['active']:
-                stop_csb()
+                # idle = 2D marker beacon (both lenses open), like the production mister_bt3d:
+                # the train/broadcast stay up so glasses can lock ANY time, and a bye or
+                # mode-off never drops glasses that already locked on.
+                if not csb_active:
+                    ensure_csb()
+                if now >= next_update:
+                    data = beacon_payload(0, 0, 0xFFFF, 0, 0, 0, 0, 0)   # 2D marker
+                    h.cmd(op(3, 0x76), struct.pack('<BBB', 1, CFG.fragment, len(data)) + data, 'csb data')
+                    next_update = now + 0.5
             else:
                 if not csb_active:
                     ensure_csb()
@@ -208,7 +247,7 @@ def beacon_loop():
                     P_us = st['period_us']
                     half = P_us // 2
                     pay = apply_invert((P_us, 0, STEREO_GUARD_US, half - STEREO_GUARD_US,
-                                        half + STEREO_GUARD_US, P_us - 2 * STEREO_GUARD_US - 1))
+                                        half + STEREO_GUARD_US, P_us - STEREO_GUARD_US))
                     lo, lc, ro, rc = pay[2], pay[3], pay[4], pay[5]
                 else:
                     pay, sub = payload_for(mode, now - STATE.mode_since)
@@ -222,11 +261,14 @@ def beacon_loop():
                         if st.get('lastL') and time.time() - st['lastL'] < 2.0:
                             t_ref = time.time()
                             clk_ref = read_clock(h)
-                            # lastL/t_ref are epoch floats; the BT clock is 3200 Hz ints — cast
-                            # BEFORE the mask (float & int raised TypeError and killed the loop,
-                            # which is why stereo sessions showed no 3D on the glasses).
-                            clk = (clk_ref + int(round((st['lastL'] - t_ref) * 3200))) & 0x0FFFFFFF
-                            phase = 0
+                            # lastL/t_ref are unix-seconds floats (the relay already maps the
+                            # phone's perf-clock to this box's clock); the BT clock ticks at
+                            # 3200 Hz — cast BEFORE the mask (float & int raised TypeError and
+                            # killed the loop once). Keep the sub-tick remainder as the phase
+                            # fraction instead of throwing it away (opus C: <=312 us of jitter).
+                            tk = clk_ref + (st['lastL'] - t_ref) * 3200.0
+                            c = int(tk // 1)
+                            clk, phase = c & 0x0FFFFFFF, min(312, int((tk - c) * 312.5))
                         else:
                             clk, phase = grid_reference(st['origin'], read_clock(h), float(P_us))
                         data = beacon_payload(clk, phase, lo, lc, ro, rc, P_us, 0)
@@ -241,6 +283,16 @@ def beacon_loop():
                     # stereo: re-anchor to the newest L switch every 40 ms (halves the
                     # phase slip when the announced P is slightly off the screen cycle)
                     next_update = now + (0.04 if st['active'] else 0.08)
+            if now >= next_cod_check:
+                # bluetoothd/PipeWire/obexd can rewrite the device class + EIR at any moment;
+                # the glasses then stop finding us. Watchdog: re-apply the 3D identity.
+                next_cod_check = now + 10.0
+                cs, cd = h.cmd(op(3, 0x23), b'', 'read cod')
+                if cs == 0 and len(cd) >= 4 and int.from_bytes(cd[1:4], 'little') != CFG.cod:
+                    log_event('CoD overwritten (0x%06X) - re-applying 3D identity'
+                              % int.from_bytes(cd[1:4], 'little'))
+                    setup(h, CFG)
+                    h.cmd(op(3, 0x1A), bytes([3]), 'scan enable')
             ev = h.pump(0.02)
             if ev:
                 code, data = ev
@@ -253,11 +305,21 @@ def beacon_loop():
                 elif code == 0x54:
                     STATE.counts['page'] += 1
                     STATE.last_page = now
-                    log_event('GLASSES PAGED US (page-response timeout)')
+                    # the aborted page IS the glasses' "start the train" trigger (bt3dd --train
+                    # onpage semantics): answer with a fresh train so they can lock NOW
+                    if not csb_active:
+                        ensure_csb()
+                    tst, _ = h.cmd(op(1, 0x43), b'', 'start sync train')
+                    log_event('GLASSES PAGED US -> sync train (0x%02X)' % tst)
                 elif code == EV_SYNC_TRAIN_COMPLETE:
                     STATE.counts['train'] += 1
-                    st, _ = h.cmd(op(1, 0x43), b'', 'start sync train')
-                    log_event('sync train expired -> restarted (status 0x%02X)' % st)
+                    if csb_active:
+                        st, _ = h.cmd(op(1, 0x43), b'', 'start sync train')
+                        log_event('sync train ended (ev status 0x%02X) -> restarted (0x%02X)'
+                                  % (data[0] if data else 0xFF, st))
+                elif code == 0x55:
+                    log_event('CSB AFH map change: %d/79 ch'
+                              % bin(int.from_bytes(data[:10], 'little')).count('1'))
                 elif code != 0x0E and code != 0x13:
                     log_event('event 0x%02X %s' % (code, data.hex()))
             fails = 0
@@ -325,6 +387,12 @@ class Handler(BaseHTTPRequestHandler):
                 'invert': STATE.invert,
                 'stereo': STATE.stereo['active'],
                 'stereo_frames': STATE.stereo['frames'],
+                'stereo_period_us': STATE.stereo['period_us'] if STATE.stereo['active'] else None,
+                'switch_hz': (round(STATE.stereo['frames'] / max(1e-9, now - STATE.stereo['t0']), 1)
+                              if (STATE.stereo['active'] and STATE.stereo.get('t0')) else None),
+                'skew_ms': (round(STATE.stereo['skew'] * 1000, 1)
+                            if STATE.stereo.get('skew') is not None else None),
+                'csb': STATE.csb,
                 'demo': _demo_state(),
                 'uptime': round(now - STATE.started, 1),
                 'adapter_ok': STATE.adapter_ok,
