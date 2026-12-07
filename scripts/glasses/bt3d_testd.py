@@ -77,7 +77,8 @@ class State:
         self.mode = 'off'
         self.mode_since = time.monotonic()
         self.started = time.monotonic()
-        self.events = deque(maxlen=60)
+        self.events = deque(maxlen=240)   # 60 was eaten alive by slider hellos + AFH churn
+        self.afh_n = None                 # last logged CSB map channel count (throttle)
         self.counts = {'inq': 0, 'page': 0, 'train': 0}
         self.last_search = None
         self.last_page = None
@@ -374,8 +375,11 @@ def beacon_loop():
                         log_event('sync train ended (ev status 0x%02X) -> restarted (0x%02X)'
                                   % (data[0] if data else 0xFF, st))
                 elif code == 0x55:
-                    log_event('CSB AFH map change: %d/79 ch'
-                              % bin(int.from_bytes(data[:10], 'little')).count('1'))
+                    n = bin(int.from_bytes(data[:10], 'little')).count('1')
+                    # coexistence re-evaluates constantly; only noteworthy collapses matter
+                    if STATE.afh_n is None or abs(n - STATE.afh_n) >= 10:
+                        log_event('CSB AFH map change: %d/79 ch' % n)
+                    STATE.afh_n = n
                 elif code != 0x0E and code != 0x13:
                     log_event('event 0x%02X %s' % (code, data.hex()))
             fails = 0
