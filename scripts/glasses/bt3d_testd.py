@@ -238,7 +238,9 @@ def beacon_loop():
                         clk2, phase = grid_reference(origin, read_clock(h), period_exact)
                         data = beacon_payload(clk2, phase, lo, lc, ro, rc, P_us, frac)
                     h.cmd(op(3, 0x76), struct.pack('<BBB', 1, CFG.fragment, len(data)) + data, 'csb data')
-                    next_update = now + 0.08
+                    # stereo: re-anchor to the newest L switch every 40 ms (halves the
+                    # phase slip when the announced P is slightly off the screen cycle)
+                    next_update = now + (0.04 if st['active'] else 0.08)
             ev = h.pump(0.02)
             if ev:
                 code, data = ev
