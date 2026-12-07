@@ -118,19 +118,28 @@ def udp_loop():
         try:
             if t == 'hello':
                 try:
-                    p = int(float(msg['period_us']))
+                    pf = float(msg['period_us'])
                 except (KeyError, TypeError, ValueError):
                     log_event('STEREO: hello without valid period_us - IGNORED')
                     continue
-                if not 8000 <= p <= 32700:
-                    log_event('STEREO: hello period %d us outside 8000..32700 - IGNORED' % p)
+                if not 8000 <= pf <= 32700:
+                    log_event('STEREO: hello period %.1f us outside 8000..32700 - IGNORED' % pf)
                     continue
+                # shift_us: manual sync-delay knob (user asked 2026-12-07 to be able to
+                # slide the lens windows over the display pipeline latency). Added to the
+                # stamped sync instant, clamped +-30 ms.
+                try:
+                    delay = max(-30000, min(30000, int(float(msg.get('shift_us', 0)))))
+                except (TypeError, ValueError):
+                    delay = 0
                 with STATE.lock:
-                    was = STATE.stereo['active'] and STATE.stereo['period_us'] == p
-                    STATE.stereo = {'active': True, 'period_us': p, 'lastL': None, 'lastR': None,
-                                    'frames': 0, 'skew': None, 't0': time.monotonic(), 'origin': None}
+                    was = (STATE.stereo['active'] and abs(STATE.stereo['period_us'] - pf) < 0.05
+                           and STATE.stereo.get('delay', 0) == delay)
+                    STATE.stereo = {'active': True, 'period_us': pf, 'lastL': None, 'lastR': None,
+                                    'frames': 0, 'skew': None, 't0': time.monotonic(), 'origin': None,
+                                    'delay': delay}
                 if not was:   # keep-alive hellos (phone re-announces every 10 s) stay quiet
-                    log_event('STEREO: renderer hello (period %d us)' % p)
+                    log_event('STEREO: hello period %.1f us shift %d us' % (pf, delay))
             elif t == 'switch':
                 with STATE.lock:
                     st = STATE.stereo
@@ -246,10 +255,17 @@ def beacon_loop():
                 if st['active']:
                     # stereo demo: windows fixed; sync instant stamped to the renderer's REAL switch
                     # times once they arrive, else a free-running grid at the same period
-                    P_us = st['period_us']
-                    half = P_us // 2
-                    pay = apply_invert((P_us, 0, STEREO_GUARD_US, half - STEREO_GUARD_US,
-                                        half + STEREO_GUARD_US, P_us - STEREO_GUARD_US))
+                    # period arrives as a float (phone refines on the MEAN of rAF deltas:
+                    # the 15-bit us field + 1/256-us fraction gives sub-ppm announce - the
+                    # glasses free-run, so announce-vs-screen beat was the flickervibration)
+                    P_f = st['period_us']
+                    P_us = int(P_f)
+                    pfrac = int(round((P_f - P_us) * 256.0))
+                    if pfrac >= 256:
+                        P_us, pfrac = P_us + 1, pfrac - 256
+                    half = P_f / 2.0
+                    pay = apply_invert((P_us, pfrac, STEREO_GUARD_US, int(half - STEREO_GUARD_US),
+                                        int(half + STEREO_GUARD_US), int(P_f - STEREO_GUARD_US)))
                     lo, lc, ro, rc = pay[2], pay[3], pay[4], pay[5]
                 else:
                     pay, sub = payload_for(mode, now - STATE.mode_since)
@@ -268,12 +284,12 @@ def beacon_loop():
                             # 3200 Hz — cast BEFORE the mask (float & int raised TypeError and
                             # killed the loop once). Keep the sub-tick remainder as the phase
                             # fraction instead of throwing it away (opus C: <=312 us of jitter).
-                            tk = clk_ref + (st['lastL'] - t_ref) * 3200.0
+                            tk = clk_ref + (st['lastL'] + st.get('delay', 0) / 1e6 - t_ref) * 3200.0
                             c = int(tk // 1)
                             clk, phase = c & 0x0FFFFFFF, min(312, int((tk - c) * 312.5))
                         else:
-                            clk, phase = grid_reference(st['origin'], read_clock(h), float(P_us))
-                        data = beacon_payload(clk, phase, lo, lc, ro, rc, P_us, 0)
+                            clk, phase = grid_reference(st['origin'], read_clock(h), P_f)
+                        data = beacon_payload(clk, phase, lo, lc, ro, rc, P_us, pfrac)
                     else:
                         period_exact = P_us + frac / 256.0
                         if P_us != last_period:
@@ -400,7 +416,10 @@ class Handler(BaseHTTPRequestHandler):
                 'invert': STATE.invert,
                 'stereo': STATE.stereo['active'],
                 'stereo_frames': STATE.stereo['frames'],
-                'stereo_period_us': STATE.stereo['period_us'] if STATE.stereo['active'] else None,
+                'stereo_period_us': (round(STATE.stereo['period_us'], 1)
+                                     if STATE.stereo['active'] else None),
+                'stereo_shift_us': (STATE.stereo.get('delay', 0)
+                                    if STATE.stereo['active'] else None),
                 'switch_hz': (round(STATE.stereo['frames'] / max(1e-9, now - STATE.stereo['t0']), 1)
                               if (STATE.stereo['active'] and STATE.stereo.get('t0')) else None),
                 'skew_ms': (round(STATE.stereo['skew'] * 1000, 1)
