@@ -87,6 +87,10 @@ class State:
                              # 2026-12-06: with INVERT, red-in-front/blue-behind = correct depth
         self.stereo = {'active': False, 'period_us': 16667, 'lastL': None, 'lastR': None,
                        'frames': 0, 'skew': None, 't0': None}
+        # live per-lens kill (phone "hide L / hide R" buttons): force that lens CLOSED
+        # while stereo runs -> user sees ONLY the other eye, no cover-test needed.
+        self.lens = {'L': False, 'R': False}
+        self.shift_logged = None
         self.csb = False
 
 
@@ -129,7 +133,7 @@ def udp_loop():
                 # slide the lens windows over the display pipeline latency). Added to the
                 # stamped sync instant, clamped +-30 ms.
                 try:
-                    delay = max(-30000, min(30000, int(float(msg.get('shift_us', 0)))))
+                    delay = max(-60000, min(60000, int(float(msg.get('shift_us', 0)))))
                 except (TypeError, ValueError):
                     delay = 0
                 with STATE.lock:
@@ -138,8 +142,12 @@ def udp_loop():
                     STATE.stereo = {'active': True, 'period_us': pf, 'lastL': None, 'lastR': None,
                                     'frames': 0, 'skew': None, 't0': time.monotonic(), 'origin': None,
                                     'delay': delay}
-                if not was:   # keep-alive hellos (phone re-announces every 10 s) stay quiet
+                # slider sweeps 0.5 ms at a time: log coarsely (>=5 ms move) so the
+                # event ring keeps search/page/train events
+                if (not was or STATE.shift_logged is None
+                        or abs(delay - STATE.shift_logged) >= 5000):
                     log_event('STEREO: hello period %.1f us shift %d us' % (pf, delay))
+                    STATE.shift_logged = delay
             elif t == 'switch':
                 with STATE.lock:
                     st = STATE.stereo
@@ -159,9 +167,17 @@ def udp_loop():
                             st['lastL'] = ep
                         else:
                             st['lastR'] = ep
+            elif t == 'lens':
+                eye = str(msg.get('eye', '')).upper()[:1]
+                mode = str(msg.get('mode', 'normal'))
+                if eye in ('L', 'R'):
+                    with STATE.lock:
+                        STATE.lens[eye] = (mode == 'closed')
+                    log_event('LENS %s -> %s' % (eye, mode))
             elif t == 'bye':
                 with STATE.lock:
                     STATE.stereo['active'] = False
+                    STATE.lens['L'] = STATE.lens['R'] = False  # session over = both lenses normal
                 log_event('STEREO: renderer stopped')
         except Exception as e:
             log_event('udp msg error: %s: %s' % (type(e).__name__, e))
@@ -267,6 +283,10 @@ def beacon_loop():
                     pay = apply_invert((P_us, pfrac, STEREO_GUARD_US, int(half - STEREO_GUARD_US),
                                         int(half + STEREO_GUARD_US), int(P_f - STEREO_GUARD_US)))
                     lo, lc, ro, rc = pay[2], pay[3], pay[4], pay[5]
+                    if STATE.lens['L']:
+                        lo = lc = 0     # left lens stays shut all cycle -> ONLY right eye sees
+                    if STATE.lens['R']:
+                        ro = rc = 0
                 else:
                     pay, sub = payload_for(mode, now - STATE.mode_since)
                     pay = apply_invert(pay)
@@ -420,6 +440,7 @@ class Handler(BaseHTTPRequestHandler):
                                      if STATE.stereo['active'] else None),
                 'stereo_shift_us': (STATE.stereo.get('delay', 0)
                                     if STATE.stereo['active'] else None),
+                'lens': dict(STATE.lens),
                 'switch_hz': (round(STATE.stereo['frames'] / max(1e-9, now - STATE.stereo['t0']), 1)
                               if (STATE.stereo['active'] and STATE.stereo.get('t0')) else None),
                 'skew_ms': (round(STATE.stereo['skew'] * 1000, 1)
