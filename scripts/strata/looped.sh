@@ -13,6 +13,9 @@
 #   test   flex production to the floor, one-shot T=1 vs T=2 on the SAME pack,
 #          print both answers + timing, reclaim. Chat stays alive but slow.
 #   stop   kill any stray fork binary + reclaim VRAM
+#   swap   BRAIN SWAP: SIGINT the :8080 supervisor, serve fork+adapter on the SAME
+#          :8080 same model_name (DSH keeps working; chat brain dark 1-3 min; 5 s abort window)
+#   rollback  stop looped, relaunch stock Strata :8080 from the marked live config
 set -uo pipefail
 
 LOOPED_REPO=$HOME/Apps/Strata-looped
@@ -102,7 +105,42 @@ stop)
   curl -s -m 330 -X POST 127.0.0.1:8080/v1/vram -H 'Content-Type: application/json' -d '{"reserve_mib": null}' | grep -o '"vram_free_mib":[0-9]*'
   echo "stopped"
   ;;
+stopbuild)
+  pkill -f "Strata-looped" 2>/dev/null
+  pkill -x ninja 2>/dev/null
+  echo "build killed"
+  ;;
+swap)
+  # BRAIN SWAP: old supervisor on :8080 down -> fork engine + loop adapter UP on the
+  # SAME :8080 with the SAME model_name (DSH route keeps working, chat brain is dark
+  # ~1-3 min). Fork's supervisor: terminal/strata.py serve (0.2.16 layout), run with
+  # the production venv (its serve deps = jinja2/yaml/regex/psutil/requests/numpy/PIL).
+  BIN=$LOOPED_REPO/engine/build/strata
+  RUNCFG=$LOOPED_REPO/terminal/strata-looped.json
+  [ -x "$BIN" ] || { echo "fork not built - run '$0 build' first"; exit 1; }
+  [ -f "$RUNCFG" ] || { echo "missing $RUNCFG - recreate it (copy live config + --loop-adapter/--loop-passes)"; exit 1; }
+  live_cfg > "$HOME/.dsh/strata-live-config.mark"
+  echo "rollback config marked: $(cat "$HOME/.dsh/strata-live-config.mark")"
+  echo "brain goes dark when the supervisor dies - Ctrl-C THIS SCRIPT within 5 s to abort…"
+  sleep 5
+  SUP=$(pgrep -f "serve/server\.py|strata\.py serve" | head -1)
+  [ -n "$SUP" ] && kill -INT "$SUP"
+  for i in $(seq 1 60); do curl -s -m2 127.0.0.1:8080/slots >/dev/null 2>&1 || break; sleep 2; done
+  cd "$LOOPED_REPO" && nohup "$STRATA/.venv/bin/python" terminal/strata.py serve --engine strata \
+    --config terminal/strata-looped.json --port 8080 >> terminal/strata-looped-swap.log 2>&1 &
+  echo "looped engine launching detached; watch $LOOPED_REPO/terminal/strata-looped-swap.log and :8080/slots"
+  ;;
+rollback)
+  pkill -INT -f "terminal/strata\.py serve" 2>/dev/null
+  sleep 3
+  pkill -f "Strata-looped/engine/build/strata" 2>/dev/null
+  for i in $(seq 1 60); do curl -s -m2 127.0.0.1:8080/slots >/dev/null 2>&1 || break; sleep 2; done
+  CFG=$(cat "$HOME/.dsh/strata-live-config.mark" 2>/dev/null || echo "$STRATA/strata-iq3_s-1slot.json")
+  cd "$STRATA" && nohup .venv/bin/python serve/server.py --engine strata --config "$(basename "$CFG")" \
+    --port 8080 --open >> "$STRATA/START-rollback.log" 2>&1 &
+  echo "stock Strata relaunching detached on :8080 (config $(basename "$CFG")); watch $STRATA/START-rollback.log"
+  ;;
 *)
-  echo "usage: strata-looped.sh {get|build|test|stop}"; exit 2
+  echo "usage: strata-looped.sh {get|build|test|stop|stopbuild|swap|rollback}"; exit 2
   ;;
 esac
