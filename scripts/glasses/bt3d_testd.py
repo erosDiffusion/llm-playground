@@ -91,6 +91,7 @@ class State:
         # while stereo runs -> user sees ONLY the other eye, no cover-test needed.
         self.lens = {'L': False, 'R': False}
         self.shift_logged = None
+        self.last_csb = None
         self.csb = False
 
 
@@ -262,6 +263,7 @@ def beacon_loop():
                     ensure_csb()
                 if now >= next_update:
                     data = beacon_payload(0, 0, 0xFFFF, 0, 0, 0, 0, 0)   # 2D marker
+                    STATE.last_csb = data.hex()
                     h.cmd(op(3, 0x76), struct.pack('<BBB', 1, CFG.fragment, len(data)) + data, 'csb data')
                     next_update = now + 0.5
             else:
@@ -280,13 +282,17 @@ def beacon_loop():
                     if pfrac >= 256:
                         P_us, pfrac = P_us + 1, pfrac - 256
                     half = P_f / 2.0
-                    pay = apply_invert((P_us, pfrac, STEREO_GUARD_US, int(half - STEREO_GUARD_US),
-                                        int(half + STEREO_GUARD_US), int(P_f - STEREO_GUARD_US)))
-                    lo, lc, ro, rc = pay[2], pay[3], pay[4], pay[5]
+                    # 'closed lens' = NARROW 100 us window (600..700), the user-verified
+                    # 'blackout' encoding - a ZERO window is NOT black on this firmware
+                    # (reference emitter never uses zero either). Apply BEFORE invert.
+                    lo0, lc0 = STEREO_GUARD_US, int(half - STEREO_GUARD_US)
+                    ro0, rc0 = int(half + STEREO_GUARD_US), int(P_f - STEREO_GUARD_US)
                     if STATE.lens['L']:
-                        lo = lc = 0     # left lens stays shut all cycle -> ONLY right eye sees
+                        lo0, lc0 = 600, 700
                     if STATE.lens['R']:
-                        ro = rc = 0
+                        ro0, rc0 = 600, 700
+                    pay = apply_invert((P_us, pfrac, lo0, lc0, ro0, rc0))
+                    lo, lc, ro, rc = pay[2], pay[3], pay[4], pay[5]
                 else:
                     pay, sub = payload_for(mode, now - STATE.mode_since)
                     pay = apply_invert(pay)
@@ -317,6 +323,7 @@ def beacon_loop():
                             last_period = P_us
                         clk2, phase = grid_reference(origin, read_clock(h), period_exact)
                         data = beacon_payload(clk2, phase, lo, lc, ro, rc, P_us, frac)
+                    STATE.last_csb = data.hex()
                     h.cmd(op(3, 0x76), struct.pack('<BBB', 1, CFG.fragment, len(data)) + data, 'csb data')
                     # stereo: re-anchor to the newest L switch every 40 ms (halves the
                     # phase slip when the announced P is slightly off the screen cycle)
@@ -441,6 +448,7 @@ class Handler(BaseHTTPRequestHandler):
                 'stereo_shift_us': (STATE.stereo.get('delay', 0)
                                     if STATE.stereo['active'] else None),
                 'lens': dict(STATE.lens),
+                'last_csb': STATE.last_csb,
                 'switch_hz': (round(STATE.stereo['frames'] / max(1e-9, now - STATE.stereo['t0']), 1)
                               if (STATE.stereo['active'] and STATE.stereo.get('t0')) else None),
                 'skew_ms': (round(STATE.stereo['skew'] * 1000, 1)
