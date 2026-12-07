@@ -57,6 +57,9 @@ build)
   [ -d "$LOOPED_REPO/.git" ] || git clone -b "$BRANCH" "$URL" "$LOOPED_REPO"
   cd "$LOOPED_REPO" && git fetch && git checkout "$BRANCH" && git pull --ff-only
   cd engine
+  # stock cmake fails "No CMAKE_CUDA_COMPILER could be found" unless nvcc is on PATH
+  export CUDACXX="${CUDACXX:-$(ls /usr/local/cuda*/bin/nvcc 2>/dev/null | sort -V | tail -1)}"
+  PATH="$(dirname "$CUDACXX"):$PATH"; echo "nvcc: $CUDACXX"
   cmake -B build -G "${GEN:-Ninja}" -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_TESTS=OFF || {
     echo "Ninja unavailable? retry with GEN=make"; exit 1; }
   nice -n 10 cmake --build build --target strata -j "${JOBS:-4}"
