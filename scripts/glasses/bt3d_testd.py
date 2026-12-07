@@ -126,9 +126,11 @@ def udp_loop():
                     log_event('STEREO: hello period %d us outside 8000..32700 - IGNORED' % p)
                     continue
                 with STATE.lock:
+                    was = STATE.stereo['active'] and STATE.stereo['period_us'] == p
                     STATE.stereo = {'active': True, 'period_us': p, 'lastL': None, 'lastR': None,
                                     'frames': 0, 'skew': None, 't0': time.monotonic(), 'origin': None}
-                log_event('STEREO: renderer hello (period %d us)' % p)
+                if not was:   # keep-alive hellos (phone re-announces every 10 s) stay quiet
+                    log_event('STEREO: renderer hello (period %d us)' % p)
             elif t == 'switch':
                 with STATE.lock:
                     st = STATE.stereo
@@ -284,15 +286,26 @@ def beacon_loop():
                     # phase slip when the announced P is slightly off the screen cycle)
                     next_update = now + (0.04 if st['active'] else 0.08)
             if now >= next_cod_check:
-                # bluetoothd/PipeWire/obexd can rewrite the device class + EIR at any moment;
-                # the glasses then stop finding us. Watchdog: re-apply the 3D identity.
-                next_cod_check = now + 10.0
+                # THE hit-or-miss killer (2026-12-07, vendor reads): bluez/blueman/obexd leave
+                # the adapter scan-enable at 0/1 (inquiry answer yes, PAGE SCAN NO) -> glasses
+                # search, page, get no page response, give up (never a 0x54 again). Vendor
+                # write op(3,0x1A)=3 is idempotent: re-ASSERT blindly every 5 s; CoD+EIR are
+                # vendor-readable (0x23/0x51 - standard reads are Unknown on this Broadcom)
+                # and re-applied only when actually overwritten.
+                next_cod_check = now + 5.0
+                h.cmd(op(3, 0x1A), bytes([3]), 'scan enable assert')
+                want = bt3dd.eir_3dd(CFG).rstrip(bytes([0]))
+                bad = []
                 cs, cd = h.cmd(op(3, 0x23), b'', 'read cod')
                 if cs == 0 and len(cd) >= 4 and int.from_bytes(cd[1:4], 'little') != CFG.cod:
-                    log_event('CoD overwritten (0x%06X) - re-applying 3D identity'
-                              % int.from_bytes(cd[1:4], 'little'))
-                    setup(h, CFG)
-                    h.cmd(op(3, 0x1A), bytes([3]), 'scan enable')
+                    bad.append('cod 0x%06X' % int.from_bytes(cd[1:4], 'little'))
+                es, ed = h.cmd(op(3, 0x51), b'', 'read eir')
+                if es == 0 and bytes(ed[2:2 + len(want)]) != want:
+                    bad.append('eir')
+                if bad:
+                    log_event('IDENTITY overwritten (%s) - re-applying' % '+'.join(bad))
+                    h.cmd(op(3, 0x24), CFG.cod.to_bytes(3, 'little'), 'cod assert')
+                    h.cmd(op(3, 0x52), bytes([1]) + bt3dd.eir_3dd(CFG), 'eir assert')
             ev = h.pump(0.02)
             if ev:
                 code, data = ev
