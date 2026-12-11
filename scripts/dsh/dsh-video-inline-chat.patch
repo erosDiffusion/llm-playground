@@ -1,5 +1,5 @@
 diff --git a/packages/client/ui-primitives/src/markdown/render.tsx b/packages/client/ui-primitives/src/markdown/render.tsx
-index 3267902a4b..e38d3f6bdb 100644
+index 334f71e100..40acaafc84 100644
 --- a/packages/client/ui-primitives/src/markdown/render.tsx
 +++ b/packages/client/ui-primitives/src/markdown/render.tsx
 @@ -6,8 +6,10 @@
@@ -15,7 +15,7 @@ index 3267902a4b..e38d3f6bdb 100644
   * absolute, so footnote references and back-references render as plain
   * text rather than in-page links.
   *
-@@ -100,11 +102,27 @@ function vocabularyImageUrl(url: string): string | undefined {
+@@ -101,11 +103,27 @@ function vocabularyImageUrl(url: string): string | undefined {
    }
  }
  
@@ -45,7 +45,7 @@ index 3267902a4b..e38d3f6bdb 100644
   * @param url - The authored markdown destination.
   * @param pathImages - Rewriting vocabulary, when the render pass has one.
   * @param load - The mounted image's load number for rewritten URLs.
-@@ -671,6 +689,22 @@ function inlineCodeHttpUrl(value: string): string | undefined {
+@@ -687,6 +705,22 @@ function inlineCodeHttpUrl(value: string): string | undefined {
  }
  
  function renderImage(url: string, alt: string, key: Key, context: MarkdownRenderContext): ReactNode {

@@ -1,5 +1,5 @@
 diff --git a/packages/client/ui-primitives/package.json b/packages/client/ui-primitives/package.json
-index bf0754ee00..b1be175c6f 100644
+index a4f59e8fb5..5a881ac6a0 100644
 --- a/packages/client/ui-primitives/package.json
 +++ b/packages/client/ui-primitives/package.json
 @@ -32,6 +32,7 @@
@@ -219,36 +219,27 @@ index 45c1226b83..fc767a7a13 100644
  /**
   * Render TeX source to React elements through KaTeX.
 diff --git a/packages/client/ui-primitives/src/markdown/render.tsx b/packages/client/ui-primitives/src/markdown/render.tsx
-index 3267902a4b..5f64feb722 100644
+index 8d24014135..334f71e100 100644
 --- a/packages/client/ui-primitives/src/markdown/render.tsx
 +++ b/packages/client/ui-primitives/src/markdown/render.tsx
 @@ -27,6 +27,7 @@ import type { CodeToolbarLabels } from '../CodeToolbar.tsx'
- import { CodeBlock } from './CodeBlock.tsx'
+ import { FenceCodeBlock, FenceMathBlock } from './FenceBlocks.tsx'
  import { isExplicitFilePath, parseFileLink } from './file-link.ts'
  import { renderTexToReact } from './katex.tsx'
 +import { MermaidBlock } from './MermaidBlock.tsx'
  import { LinkIconMedium, classifyLinkPath } from '../LinkIcon.tsx'
  import { useMarkdownDelegate } from './MarkdownDelegate.tsx'
  import { HoverCard } from '../HoverCard.tsx'
-@@ -433,7 +434,7 @@ function renderCode(node: Md.Code, key: Key, context: MarkdownRenderContext): Re
-     // its text extraction saw the code block's trailing newline.
-     return <Fragment key={key}>{renderTexToReact(`${node.value}\n`, true)}</Fragment>
+@@ -462,7 +463,11 @@ function MarkdownFenceSeat({ lang, meta, code, streaming, labels }: {
    }
--  return (
-+  const codeBlock = (
-     <CodeBlock
-       key={key}
-       // The replaced hast pipeline appended one synthetic newline that
-@@ -452,6 +453,12 @@ function renderCode(node: Md.Code, key: Key, context: MarkdownRenderContext): Re
-       toolbarLabels={context.labels.code.toolbarLabels}
-     />
-   )
-+  if (!context.streaming && lang === 'mermaid') {
-+    // ```mermaid fences become diagrams once settled (same settle gate as
-+    // math); the code block above is the pending and failed-parse view.
-+    return <MermaidBlock key={key} code={node.value} fallback={codeBlock} />
-+  }
-+  return codeBlock
+   // ```math fences render as display TeX once settled; while streaming they stay literal.
+   if (!streaming && lang === 'math') return <FenceMathBlock code={code} />
+-  return <FenceCodeBlock lang={lang} code={code} streaming={streaming} labels={labels} />
++  const fence = <FenceCodeBlock lang={lang} code={code} streaming={streaming} labels={labels} />
++  // ```mermaid fences become diagrams once settled (same settle gate as
++  // math); the code block is the pending and failed-parse view.
++  if (!streaming && lang === 'mermaid') return <MermaidBlock code={code} fallback={fence} />
++  return fence
  }
  
  /** A list is loose when it or any of its items is spread; every item then keeps its paragraphs. */

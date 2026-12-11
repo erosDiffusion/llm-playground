@@ -1,8 +1,8 @@
 diff --git a/packages/api/session-controller/src/index.ts b/packages/api/session-controller/src/index.ts
-index 8e81986f0b..af19fbb498 100644
+index 6303340cd8..1554a657c3 100644
 --- a/packages/api/session-controller/src/index.ts
 +++ b/packages/api/session-controller/src/index.ts
-@@ -234,6 +234,11 @@ export class SessionController extends TypertRemoteService {
+@@ -237,6 +237,11 @@ export class SessionController extends TypertRemoteService {
      ctx.on('agent/status', ({ agent, status }) => {
        ctx.emit('api-session/status', agent.id, status === 'running')
      })
@@ -14,7 +14,7 @@ index 8e81986f0b..af19fbb498 100644
      ctx.on('agent/error', ({ agent, error }) => {
        ctx.emit('api-session/error', agent.id, errorChain(error))
      })
-@@ -646,3 +651,16 @@ export class SessionController extends TypertRemoteService {
+@@ -649,3 +654,16 @@ export class SessionController extends TypertRemoteService {
  }
  
  export default SessionController
@@ -32,7 +32,7 @@ index 8e81986f0b..af19fbb498 100644
 +  }
 +}
 diff --git a/packages/subagent/subagent/src/index.ts b/packages/subagent/subagent/src/index.ts
-index fd30901a6c..4f63005307 100644
+index bb89264e91..b1ba4267ff 100644
 --- a/packages/subagent/subagent/src/index.ts
 +++ b/packages/subagent/subagent/src/index.ts
 @@ -140,6 +140,17 @@ declare module '@deepseek-ai/cordis' {
@@ -54,10 +54,10 @@ index fd30901a6c..4f63005307 100644
       * A provider left the registry. Accepted runs remain holder-owned.
       * @param name - the provider name that no longer resolves.
 diff --git a/packages/subagent/subagent/src/manager.ts b/packages/subagent/subagent/src/manager.ts
-index aa28ddd557..73b2b28419 100644
+index 59639cef70..112fc05dbd 100644
 --- a/packages/subagent/subagent/src/manager.ts
 +++ b/packages/subagent/subagent/src/manager.ts
-@@ -871,6 +871,19 @@ export class SubagentManager {
+@@ -817,6 +817,19 @@ export class SubagentManager {
            await run.dispose()
            throw error
          }

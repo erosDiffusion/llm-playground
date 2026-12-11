@@ -1,11 +1,11 @@
 diff --git a/packages/client/ui-conversation/src/client/apply.ts b/packages/client/ui-conversation/src/client/apply.ts
-index 3328e1e5da..e4c756254e 100644
+index 37420f7fc2..0190da9f2d 100644
 --- a/packages/client/ui-conversation/src/client/apply.ts
 +++ b/packages/client/ui-conversation/src/client/apply.ts
-@@ -483,9 +483,11 @@ export function apply(ctx: Context, config: Config = Config({})): void {
-           retryFileUpload: undefined,
+@@ -488,9 +488,11 @@ export function apply(ctx: Context, config: Config = Config({})): void {
            toggleCommandMenu: undefined,
            stop: undefined,
+           retry: undefined,
 +          setMergePending: undefined,
            hooks: {
              stopShortcut,
@@ -14,10 +14,10 @@ index 3328e1e5da..e4c756254e 100644
              fileUploads: ABSENT_FILE_UPLOADS,
              notices: ABSENT_NOTICES,
              lexicon: ABSENT_LEXICON,
-@@ -562,9 +564,11 @@ export function apply(ctx: Context, config: Config = Config({})): void {
-             })
+@@ -569,9 +571,11 @@ export function apply(ctx: Context, config: Config = Config({})): void {
            },
          stop: () => { stop(sessionId) },
+         retry: (failureSeq) => { inputHub.retry(sessionId, failureSeq) },
 +        setMergePending: (next) => { submissionPolicy.setMergePending(next) },
          hooks: {
            stopShortcut,
@@ -26,7 +26,7 @@ index 3328e1e5da..e4c756254e 100644
            fileUploads: conversation.fileUploads,
            notices: shell.notices,
            lexicon: shell.lexicon,
-@@ -592,6 +596,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
+@@ -599,6 +603,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
      input: inputHub,
      blocks: composerBlocks,
      maxConcurrentFileUploads,
@@ -35,19 +35,19 @@ index 3328e1e5da..e4c756254e 100644
    ctx.plugin(todoDockEntry)
    ctx.plugin(queueDockEntry)
 diff --git a/packages/client/ui-conversation/src/client/contract/slots.ts b/packages/client/ui-conversation/src/client/contract/slots.ts
-index 0c438e0f4c..2d6f50eebc 100644
+index f8bbf67c5b..4e62472af4 100644
 --- a/packages/client/ui-conversation/src/client/contract/slots.ts
 +++ b/packages/client/ui-conversation/src/client/contract/slots.ts
-@@ -565,6 +565,8 @@ export interface ComposerBarInjected {
-   retryFileUpload: ((id: DraftAttachmentId) => void) | undefined
-   toggleCommandMenu: ((selection: EditSelection) => void) | undefined
-   stop: (() => void) | undefined
+@@ -607,6 +607,8 @@ export interface ComposerBarInjected {
+    * @param failureSeq - sequence of the displayed failed turn/end.
+    */
+   retry: ((failureSeq: SessionSeq) => void) | undefined
 +  /** Set the pending-queue merge preference; absent without a session. */
 +  setMergePending: ((next: boolean) => void) | undefined
    hooks: {
      /** Readable sequence while the fixed Stop command is registered. */
      stopShortcut: ObservableSnapshot<readonly string[]>
-@@ -573,6 +575,8 @@ export interface ComposerBarInjected {
+@@ -615,6 +617,8 @@ export interface ComposerBarInjected {
       * and the primary Send button use while the addressed agent is busy.
       */
      busyEnter: ObservableSnapshot<BusyEnterBehavior>
@@ -118,26 +118,26 @@ index 409f6d0493..41b872ceb7 100644
    }
  }
 diff --git a/packages/client/ui-conversation/src/client/locales.ts b/packages/client/ui-conversation/src/client/locales.ts
-index 2918c177a0..54c4f654de 100644
+index eb3c04782a..68acb1a51f 100644
 --- a/packages/client/ui-conversation/src/client/locales.ts
 +++ b/packages/client/ui-conversation/src/client/locales.ts
 @@ -30,6 +30,7 @@ export const zh = {
-   'input.send': '发送消息',
+   'input.continue': '继续生成',
    'input.sending': '正在发送消息',
    'input.send.queue': '排队发送',
 +  'input.mergePending': '合并排队消息',
    'input.send.steer': '插话发送',
    'attachment.pending': '待发送附件',
    'attachment.scrollLeft': '向左滚动附件',
-@@ -420,6 +421,7 @@ export const en = {
-   'input.send': 'Send message',
+@@ -429,6 +430,7 @@ export const en = {
+   'input.continue': 'Continue generating',
    'input.sending': 'Sending message',
    'input.send.queue': 'Queue message',
 +  'input.mergePending': 'Merge queued messages',
    'input.send.steer': 'Steer message',
    'attachment.pending': 'Pending attachments',
    'attachment.scrollLeft': 'Scroll attachments left',
-@@ -810,6 +812,7 @@ export const ja = {
+@@ -828,6 +830,7 @@ export const ja = {
    'input.sending': 'メッセージを送信中',
    'input.send.queue': 'メッセージをキューに追加',
    'input.send.steer': '実行中の指示にメッセージを追加',
@@ -145,7 +145,7 @@ index 2918c177a0..54c4f654de 100644
    'attachment.pending': '保留中の添付ファイル',
    'attachment.scrollLeft': '添付ファイルを左にスクロール',
    'attachment.scrollRight': '添付ファイルを右にスクロール',
-@@ -1197,6 +1200,7 @@ export const es = {
+@@ -1224,6 +1227,7 @@ export const es = {
    'input.sending': 'Enviando mensaje',
    'input.send.queue': 'mensaje de cola',
    'input.send.steer': 'Redirigir mensaje',
@@ -153,7 +153,7 @@ index 2918c177a0..54c4f654de 100644
    'attachment.pending': 'Anexos pendientes',
    'attachment.scrollLeft': 'Desplazar archivos adjuntos hacia la izquierda',
    'attachment.scrollRight': 'Desplazar archivos adjuntos hacia la derecha',
-@@ -1586,6 +1590,7 @@ export const fr = {
+@@ -1622,6 +1626,7 @@ export const fr = {
    'input.sending': 'Envoi du message',
    'input.send.queue': "Message de file d'attente",
    'input.send.steer': 'Guider avec ce message',
@@ -161,7 +161,7 @@ index 2918c177a0..54c4f654de 100644
    'attachment.pending': 'Pièces jointes en attente',
    'attachment.scrollLeft': 'Faire défiler les pièces jointes vers la gauche',
    'attachment.scrollRight': 'Faire défiler les pièces jointes vers la droite',
-@@ -1975,6 +1980,7 @@ export const de = {
+@@ -2020,6 +2025,7 @@ export const de = {
    'input.sending': 'Nachricht wird gesendet',
    'input.send.queue': 'Warteschlangennachricht',
    'input.send.steer': 'Mit Nachricht lenken',
@@ -169,7 +169,7 @@ index 2918c177a0..54c4f654de 100644
    'attachment.pending': 'Ausstehende Anhänge',
    'attachment.scrollLeft': 'Anhänge nach links scrollen',
    'attachment.scrollRight': 'Anhänge nach rechts scrollen',
-@@ -2364,6 +2370,7 @@ export const ru = {
+@@ -2418,6 +2424,7 @@ export const ru = {
    'input.sending': 'Отправка сообщения',
    'input.send.queue': 'Сообщение в очереди',
    'input.send.steer': 'Направить сообщение',
@@ -177,7 +177,7 @@ index 2918c177a0..54c4f654de 100644
    'attachment.pending': 'Ожидающие вложения',
    'attachment.scrollLeft': 'Прокрутить вложения влево',
    'attachment.scrollRight': 'Прокрутить вложения вправо',
-@@ -2753,6 +2760,7 @@ export const pt = {
+@@ -2816,6 +2823,7 @@ export const pt = {
    'input.sending': 'Enviando mensagem',
    'input.send.queue': 'Mensagem de fila',
    'input.send.steer': 'Orientar com mensagem',
@@ -300,7 +300,7 @@ index af19eb7721..9ac5a0f6a2 100644
     * Create runtime-only draft attachments. Files whose browser MIME is an
     * accepted image type become image drafts with an object URL preview; every
 diff --git a/packages/client/ui-conversation/src/client/skeleton/InputBar.module.css b/packages/client/ui-conversation/src/client/skeleton/InputBar.module.css
-index b3cd1dd271..79ddaf7231 100644
+index 04c44e252f..8621e011e3 100644
 --- a/packages/client/ui-conversation/src/client/skeleton/InputBar.module.css
 +++ b/packages/client/ui-conversation/src/client/skeleton/InputBar.module.css
 @@ -358,6 +358,47 @@
@@ -352,19 +352,19 @@ index b3cd1dd271..79ddaf7231 100644
     (figma ToggleButton: 13/20 medium secondary, 12px chevron). */
  .select {
 diff --git a/packages/client/ui-conversation/src/client/skeleton/InputBar.tsx b/packages/client/ui-conversation/src/client/skeleton/InputBar.tsx
-index 892a410223..392abdc1db 100644
+index f7957393d3..bac9011ed9 100644
 --- a/packages/client/ui-conversation/src/client/skeleton/InputBar.tsx
 +++ b/packages/client/ui-conversation/src/client/skeleton/InputBar.tsx
 @@ -46,8 +46,8 @@ export type InputBarProps = ComposerBarProps
  export const InputBar = memo(function InputBar({
    useSession, useInput, inputActions, keyboard, addFiles, removeAttachment, resolveDraftAttachments,
-   retryFileUpload,
--  toggleCommandMenu, stop, t,
+   retryFileUpload, registerFileIntake,
+-  toggleCommandMenu, stop, retry, t,
 -  renderSlot, useBusyEnter, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
-+  toggleCommandMenu, stop, setMergePending, t,
++  toggleCommandMenu, stop, retry, setMergePending, t,
 +  renderSlot, useBusyEnter, useMergePending, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
    useAccess,
-   useProjection, sessionId, variant, disabled: inert = false, blocked,
+   useProjection, sessionId, variant, occurrence, disabled: inert = false, blocked,
    workspacePickerOpen = false, onRequestWorkspace,
 @@ -64,6 +64,10 @@ export const InputBar = memo(function InputBar({
    const cancelDenied = useAccess('session/cancel') === false
@@ -377,7 +377,7 @@ index 892a410223..392abdc1db 100644
    void useLexicon // hook seat stays bound by the inject compartment; text-ref decoration rides the shell's editor transforms
    const commandMenuOpen = useMenuLauncher(source => source === 'command')
    const [activity, setActivity] = useState(false)
-@@ -520,6 +524,25 @@ export const InputBar = memo(function InputBar({
+@@ -540,6 +544,25 @@ export const InputBar = memo(function InputBar({
                  : renderSlot('conversation.input.right', {})}
                {sessionId === undefined ? null : renderSlot('conversation.input.model', { locked: modelSeatLocked })}
              </div>
@@ -404,7 +404,7 @@ index 892a410223..392abdc1db 100644
                {renderSlot('conversation.input.activity', { locked, onActiveChange: setActivity })}
              </div>}
 diff --git a/packages/client/ui-conversation/src/index.ts b/packages/client/ui-conversation/src/index.ts
-index afb38b5fe0..165a0aa3f9 100644
+index 90c4366a1a..f1f9db09e8 100644
 --- a/packages/client/ui-conversation/src/index.ts
 +++ b/packages/client/ui-conversation/src/index.ts
 @@ -4,24 +4,28 @@ import type {} from '@deepseek-ai/dsh-settings'
@@ -437,7 +437,7 @@ index afb38b5fe0..165a0aa3f9 100644
 +  [MERGE_PENDING_FIELD]: ConversationSettingsFields[MERGE_PENDING_FIELD].volatile(),
  })
  
- /** Host preferences are consumed through the configuration form projection.
+ /** Register browser conversation preferences.
 diff --git a/packages/client/ui-conversation/src/submission-settings.ts b/packages/client/ui-conversation/src/submission-settings.ts
 index 2b95435480..c0d61a39b0 100644
 --- a/packages/client/ui-conversation/src/submission-settings.ts
@@ -479,21 +479,20 @@ index 2b95435480..c0d61a39b0 100644
  
  /** Schema for shared configuration values. */
 diff --git a/packages/client/ui-conversation/tests/config.host.spec.ts b/packages/client/ui-conversation/tests/config.host.spec.ts
-index 7b87d23d59..79478dd420 100644
+index 25420eff00..d003801c40 100644
 --- a/packages/client/ui-conversation/tests/config.host.spec.ts
 +++ b/packages/client/ui-conversation/tests/config.host.spec.ts
-@@ -4,7 +4,7 @@ import * as HostPlugin from '../src/index.ts'
- import { liveConfig, omitsGeneratedPage } from '../../../settings/settings/tests/live-config.ts'
+@@ -7,6 +7,7 @@ import { liveConfig, omitsGeneratedPage } from '../../../settings/settings/tests
  import { plainConfig } from '../../../settings/settings/src/schema.ts'
  import {
--  DEFAULT_BUSY_ENTER_BEHAVIOR, Config, apply,
-+  DEFAULT_BUSY_ENTER_BEHAVIOR, DEFAULT_MERGE_PENDING, Config, apply,
+   DEFAULT_BUSY_ENTER_BEHAVIOR,
++  DEFAULT_MERGE_PENDING,
  } from '@deepseek-ai/dsh-client-ui-conversation'
  
  
-@@ -13,9 +13,14 @@ describe('ui-conversation host', () => {
-     const ctx = new Context()
-     const configuration = await liveConfig(ctx, { Config, apply })
+@@ -18,9 +19,14 @@ describe('ui-conversation host', () => {
+     await ctx.plugin(SessionProjectionRegistry)
+     const configuration = await liveConfig(ctx, HostPlugin)
      const { fiber } = configuration
 -    expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({ busyEnter: DEFAULT_BUSY_ENTER_BEHAVIOR })
 +    expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({
@@ -509,10 +508,10 @@ index 7b87d23d59..79478dd420 100644
      await fiber.dispose()
    })
 diff --git a/packages/client/ui-conversation/tests/input-bar.client.spec.tsx b/packages/client/ui-conversation/tests/input-bar.client.spec.tsx
-index bf3f83e133..71a5a7c9f8 100644
+index 630ad9e2cd..8568ae00e4 100644
 --- a/packages/client/ui-conversation/tests/input-bar.client.spec.tsx
 +++ b/packages/client/ui-conversation/tests/input-bar.client.spec.tsx
-@@ -112,6 +112,8 @@ interface BenchOptions {
+@@ -115,6 +115,8 @@ interface BenchOptions {
    addFiles?: (files: readonly File[], directories?: ReadonlySet<File>) => string | null
    commandMenuOpen?: boolean
    busyEnter?: 'queue' | 'steer'
@@ -521,7 +520,7 @@ index bf3f83e133..71a5a7c9f8 100644
    toggleCommandMenu?: (selection: { start: number; end: number }) => void
  }
  
-@@ -166,6 +168,8 @@ function bench(over?: BenchOptions) {
+@@ -170,6 +172,8 @@ function bench(over?: BenchOptions) {
    const menuLauncher = createSnapshotStore<string | null>(over?.commandMenuOpen === true ? 'command' : null)
    const busyEnter = createSnapshotStore<'queue' | 'steer'>(over?.busyEnter ?? 'queue')
    const stopShortcut = createSnapshotStore<readonly string[]>(['Esc', 'Esc'])
@@ -530,25 +529,25 @@ index bf3f83e133..71a5a7c9f8 100644
    const slotCalls: { key: string; owner: unknown }[] = []
    const renderSlot = ((key: string, owner: object) => {
      slotCalls.push({ key, owner })
-@@ -218,6 +222,8 @@ function bench(over?: BenchOptions) {
-     toggleCommandMenu: over?.toggleCommandMenu ?? vi.fn(),
+@@ -226,6 +230,8 @@ function bench(over?: BenchOptions) {
      useBusyEnter: bindSnapshotSelector(busyEnter),
+     retry,
      useStopShortcut: bindSnapshotSelector(stopShortcut),
 +    useMergePending: bindSnapshotSelector(mergePending),
 +    setMergePending,
      useNotices: bindSnapshotSelector(shell.notices),
      useLexicon: bindSnapshotSelector(shell.lexicon),
      useMenuLauncher: bindSnapshotSelector(menuLauncher),
-@@ -261,7 +267,7 @@ function bench(over?: BenchOptions) {
+@@ -272,7 +278,7 @@ function bench(over?: BenchOptions) {
    const interruptButton = view.container.querySelector<HTMLButtonElement>('button[aria-label="停止生成"]')
    return {
      view, textarea, button, interruptButton, props, sink, shell, wiring: shell, session, stop, removeAttachment, slotCalls,
--    menuLauncher, busyEnter, stopShortcut,
-+    menuLauncher, busyEnter, stopShortcut, mergePending, setMergePending,
+-    menuLauncher, busyEnter, stopShortcut, retry,
++    menuLauncher, busyEnter, stopShortcut, retry, mergePending, setMergePending,
      steerQueue: over?.steerQueue,
      get placeholder() { return placeholderOf(view.container) },
      get inputDisabled() { return textarea.getAttribute('aria-disabled') === 'true' },
-@@ -2211,3 +2217,33 @@ it('places context usage below the composer and hides it until the activity clos
+@@ -2254,3 +2260,33 @@ it('places context usage below the composer and hides it until the activity clos
    expect(view.getByRole('dialog', { name: '上下文已用' })).toBeTruthy()
    expect(view.getByRole('button', { name: '发送消息' })).toBeTruthy()
  })
@@ -583,12 +582,12 @@ index bf3f83e133..71a5a7c9f8 100644
 +
 +})
 diff --git a/packages/client/ui-conversation/tests/input-matrix.client.spec.tsx b/packages/client/ui-conversation/tests/input-matrix.client.spec.tsx
-index 517848498a..13c1760b3d 100644
+index dd7143f188..1cd656e2e6 100644
 --- a/packages/client/ui-conversation/tests/input-matrix.client.spec.tsx
 +++ b/packages/client/ui-conversation/tests/input-matrix.client.spec.tsx
-@@ -87,6 +87,8 @@ function mountBar(shell: SessionInputShell, over?: { running?: boolean; disabled
-     toggleCommandMenu: vi.fn(),
+@@ -90,6 +90,8 @@ function mountBar(shell: SessionInputShell, over?: { running?: boolean; disabled
      useBusyEnter: bindSnapshotSelector(createSnapshotStore<'queue' | 'steer'>('queue')),
+     retry: undefined,
      useStopShortcut: bindSnapshotSelector(createSnapshotStore<readonly string[]>([])),
 +    useMergePending: bindSnapshotSelector(createSnapshotStore<boolean>(true)),
 +    setMergePending: vi.fn(),
@@ -596,10 +595,10 @@ index 517848498a..13c1760b3d 100644
      useLexicon: bindSnapshotSelector(shell.lexicon),
      useMenuLauncher: bindSnapshotSelector(createSnapshotStore<string | null>(null)),
 diff --git a/packages/client/ui-conversation/tests/input-scenarios.client.spec.tsx b/packages/client/ui-conversation/tests/input-scenarios.client.spec.tsx
-index 2129c605d2..843143da4c 100644
+index aed6c05c2a..ccde5bb651 100644
 --- a/packages/client/ui-conversation/tests/input-scenarios.client.spec.tsx
 +++ b/packages/client/ui-conversation/tests/input-scenarios.client.spec.tsx
-@@ -187,6 +187,8 @@ async function scopedBench(register?: (inputTriggers: InputTriggerService) => vo
+@@ -189,6 +189,8 @@ async function scopedBench(register?: (inputTriggers: InputTriggerService) => vo
        previewUrl: `blob:${id}`,
      })),
      useBusyEnter: bindSnapshotSelector(createSnapshotStore<'queue' | 'steer'>('queue')),
@@ -735,12 +734,12 @@ index 92541cc3ba..347cc87b25 100644
 +  })
 +})
 diff --git a/packages/client/ui-conversation/tests/skeleton.client.spec.tsx b/packages/client/ui-conversation/tests/skeleton.client.spec.tsx
-index 8eb125df03..7e8e1a82b4 100644
+index 6f599b2d22..c893126600 100644
 --- a/packages/client/ui-conversation/tests/skeleton.client.spec.tsx
 +++ b/packages/client/ui-conversation/tests/skeleton.client.spec.tsx
-@@ -311,6 +311,8 @@ function mount(
-           toggleCommandMenu={vi.fn()}
+@@ -321,6 +321,8 @@ function mount(
            useBusyEnter={bindSnapshotSelector(createSnapshotStore<'queue' | 'steer'>('queue'))}
+           retry={undefined}
            useStopShortcut={bindSnapshotSelector(createSnapshotStore<readonly string[]>([]))}
 +          useMergePending={bindSnapshotSelector(createSnapshotStore<boolean>(true))}
 +          setMergePending={vi.fn()}
@@ -748,7 +747,7 @@ index 8eb125df03..7e8e1a82b4 100644
            useLexicon={bindSnapshotSelector(wiring.lexicon)}
            useMenuLauncher={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
 diff --git a/packages/client/ui-conversation/tests/stop-shortcut.client.spec.ts b/packages/client/ui-conversation/tests/stop-shortcut.client.spec.ts
-index 990c543da5..0aee284a96 100644
+index 73dd206b6c..a7f25451c0 100644
 --- a/packages/client/ui-conversation/tests/stop-shortcut.client.spec.ts
 +++ b/packages/client/ui-conversation/tests/stop-shortcut.client.spec.ts
 @@ -31,6 +31,7 @@ async function bench() {
