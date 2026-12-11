@@ -99,3 +99,56 @@ via `remote-unsloth` provider (row added), but qwen4-via-Strata is the better of
 - `--parallel N` (slots) costs VRAM per slot; keep 1.
 - Bigger quant (IQ3_S / UD-IQ4_XS) needs more RAM than this box has; IQ3_XXS is the right
   tier here. GSQ-RCO-IQ2_S is the fallback if RAM ever tightens.
+
+## Stopping services does NOT speed it up (probes 2026-12-12 00:0x-00:1x)
+
+| Config | Decode | Prefill | Expert cache |
+|---|---|---|---|
+| Full mode (autostart state) | 183.1 tok/s | 3525 tok/s | 3750 slots |
+| Tiers 1–3 stopped (cruft + ComfyUI + studio via `remote-llm-mode.sh`) | 180.2 | 3415 | 3649 |
+| Tiers 1–4 stopped (+ `sudo systemctl stop lightdm` = headless, kills noVNC) | 185.9 | 3568 | 3909 |
+
+All within ±2 % noise: decode is RAM/PCIe-streaming-bound, not VRAM-cache-bound. Stopping
+services is a **capacity** lever (frees ~3.5 GiB RAM for a studio-llama swap, or +190 MiB
+VRAM headless), never a speed lever. Use `remote-llm-mode.sh` / `remote-full-mode.sh`
+(same folder) to toggle tiers 1–3; tier 4 manually (VNC dies with Xorg).
+
+## GPU tensor "unlock" (gpu-unlock) — surveyed, installed INERT, not enabled
+
+- **The card is verifiably locked (half-rate tensor)**: torch BF16 8192³ matmul = **54–57
+  TFLOPS** (stock driver), vs ~113 full-rate (NVIDIA GeForce segment-cap on
+  FP16/BF16/TF32-with-FP32-accumulate). Device `10de:2206` (GA102) is in the project's
+  *stable* recipes list.
+- `gpu-unlock` v2.0.0 debs (`gpu-unlock-dkms` + firmware) ARE installed (DKMS built for the
+  current kernel, initramfs hook present) but **inert**: GRUB line is still `quiet splash`
+  — without `gpu_unlock.targets=0000:01:00.0` on the kernel cmdline the module does nothing
+  at any boot. `lsmod` confirms not loaded; re-measured 54.4 TFLOPS after install.
+- **To enable later (one change + reboot)**: add `gpu_unlock.targets=0000:01:00.0` to
+  GRUB_CMDLINE_LINUX_DEFAULT in `/etc/default/grub`, `sudo update-grub`, reboot.
+  **Undo**: delete the option (one boot) or `sudo apt purge gpu-unlock-dkms
+  gpu-unlock-firmware`; register state resets on a full power-off anyway (nothing flashed).
+- Impact if enabled: **+30–55 % image gen** (this box's real use: warm z-image 11.1 s →
+  ~7 s), prefill a few %, **LLM decode unchanged** (bandwidth-bound, ~2 % tensor
+  utilization). Bit-identical outputs. Risks are boot-time only (firmware procedure before
+  nvidia binds; failure = card unbound at boot, recoverable by removing the GRUB line), DKMS
+  rebuilds on kernel updates automatically, S3 sleep re-locks (module reapplies on resume).
+  Not a voltage/clock change → "burning" is not a real failure mode; power limit stays
+  hardware-enforced (this card min=max=320 W).
+- z-image baselines for any future A/B (locked state, seed 777777, 1024², 8 steps): cold
+  12.2 s (output sha256 starts `726d695b`), warm sampling 11.1 s. ComfyUI result caching
+  replays identical graphs in ~0 s — always change the seed to measure.
+
+## qwen4 across THIS LAN's engines (why harness beats hardware)
+
+| Engine (all = qwen4-35B-A3B) | Box | Decode | Prefill |
+|---|---|---|---|
+| llama.cpp UD-IQ4_XS (unsloth studio) | 5090 | 75–110 realistic (~300 easy, 78 cold) | 6.5k |
+| Strata q4-lite 0.1.74 Ultra `.strata` (12-04) | 5090 | 195.7 median (228.3 after arena fix) | 1694 (4K 3440) |
+| **Strata q4-lite 0.1.77 GGUF GSQ-RCO-IQ3_XXS (this doc)** | **3080** | **183–186** | 3525 |
+| NInfer neroued DFlash2/Q8 (12-05) | 5090 | **~1200** (DFlash2 spec + full residency + prefix cache) | — |
+
+Decode tok/s ≈ bytes-touched/token ÷ effective bandwidth × spec-decode amplification — the
+harness term (quant weight, draft acceptance, residency) swings the result 16×; the GPU term
+(bandwidth) ~2×. That is why the 3080 with 0.1.77 GGUF (spec-12 window, ~71 % acceptance)
+keeps pace with the 5090's older 0.1.74 config, and why NInfer with DFlash2 shows what the
+real 5090 ceiling looks like. (Local figures from decision-log probes 2026-12-04/05.)

@@ -37,3 +37,7 @@ Archived operational scripts. Copies are byte-identical to the source; provenanc
 
 ## Engine inventory (2026-10-31, this machine)
 - `local-engines-inventory.md` — full survey of every engine on the 5090 box: Strata, Ollama (systemd, lazy-load/5-min auto-unload), llama.cpp unsloth build, SGLang 0.5.19, vLLM 0.28.0, LM Studio 0.4.23, ComfyUI 0.43.0 (+ NInfer removal confirmed). Versions, paths, ports, launch recipes, VRAM decision ladder, re-probe block. Source: live probes 2026-10-31 (session 4fd2a5e4).
+
+## Remote-box Qwen4-Strata (2026-12-11/12, remote 3080 box)
+- `remote-qwen4-strata.md` — runbook: Qwen4-35B-A3B on the 3080 via Strata q4-lite GGUF route (:8080, systemd user unit `strata-q4`), install/setup gotchas (serve `--port` CLI beats config), measured decode/prefill, service-stop A/B (no speed change, capacity only), gpu-unlock survey (installed INERT, how to enable/undo, risk analysis), z-image baselines, and a qwen4 cross-engine comparison table (llama.cpp vs Strata vs NInfer). Provenance: authored on the install night, all numbers from live probes 2026-12-11/12.
+- `remote-llm-mode.sh` / `remote-full-mode.sh` — stop/start ComfyUI + unsloth studio + desktop cruft (+ optionally lightdm) around the remote qwen4-Strata; run from this box over ssh (sudo pass read from `~/.dsh/remote-box/sudo.pass`, not in repo). Authored 2026-12-11, dogfooded during the service-stop benchmarks.
