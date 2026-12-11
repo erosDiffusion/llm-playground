@@ -86,7 +86,7 @@ Record the outputs — they are the rollback anchor (current tag + stash name to
 8. **Post-upgrade probes** (bundle rows are untouched by the checkout but must re-resolve):
    ```bash
    pnpm run dsh --profile web-lite --dump-config | grep -E 'dsh-movie-studio|dsh-strata-flex'
-   curl -s http://127.0.0.1:3080/api/movie-studio/state | head -c 200
+   curl -s -X POST http://127.0.0.1:3080/api/movie-studio/rpc -H 'Content-Type: application/json' -d '{}' | head -c 200   # any JSON incl. the router's own 'no route:' = bundle mounted (movie_studio_state tool = end-to-end); 'unauthorized'/refused = skipped
    curl -s http://127.0.0.1:3080/api/strata-flex/state  | head -c 200   # 200/JSON = mounted; 'unauthorized' = skipped
    ```
    A skipped bundle → nudge HMR reconcile with a comment line in `~/.dsh/profiles/web-lite/cordis.patch.yml`
