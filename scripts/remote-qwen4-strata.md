@@ -113,7 +113,7 @@ services is a **capacity** lever (frees ~3.5 GiB RAM for a studio-llama swap, or
 VRAM headless), never a speed lever. Use `remote-llm-mode.sh` / `remote-full-mode.sh`
 (same folder) to toggle tiers 1–3; tier 4 manually (VNC dies with Xorg).
 
-## GPU tensor "unlock" (gpu-unlock) — surveyed, installed INERT, not enabled
+## GPU tensor "unlock" (gpu-unlock) — ENABLED PERMANENTLY since 2026-12-12 (trial -> verified -> promoted)
 
 - **The card is verifiably locked (half-rate tensor)**: torch BF16 8192³ matmul = **54–57
   TFLOPS** (stock driver), vs ~113 full-rate (NVIDIA GeForce segment-cap on
@@ -138,6 +138,12 @@ VRAM headless), never a speed lever. Use `remote-llm-mode.sh` / `remote-full-mod
   12.2 s (output sha256 starts `726d695b`), warm sampling 11.1 s. ComfyUI result caching
   replays identical graphs in ~0 s — always change the seed to measure.
 
+- **Enabled state (trial+guard flow, 2026-12-12, probe same day)**: GRUB default now carries `gpu_unlock.targets=0000:01:00.0`;
+  dmesg ends `gpu_unlock: unlocked`, SS0=0x88888888 held post-FLR, zero Xid. Measured on box (strata loaded, default clocks):
+  BF16 8192^3 **113.2** / FP16 **108.6** TFLOPS (locked 54.4); strata prefill 3429, decode 210 tok/s (no regression);
+  z-image 1024^2 8-step warm wall **7.4 s** (was 11.1 s), seed-777777 renders bit-identical (sha256 ba0d0b06...).
+  Guard unit removed after promotion; kit in ~/gpu-unlock-recovery/ stays (off.sh = instant revert). Reload-order note:
+  strata :8080/load FAILS while ComfyUI holds models ("session state allocation failed") -> POST :8188/free first, then /load.
 - Recovery kit (placed 2026-12-12, INERT nothing enabled): `scripts/remote-gpu-unlock-recovery/` here + copy on the remote
   at `~/gpu-unlock-recovery/` (status.sh dry-run verified over SSH). Enable = ONE-BOOT trial (`trial.sh` grub-reboot entry;
   default GRUB stays vanilla so any boot failure self-heals) + bounded auto-revert health guard; `off.sh` = the one-command fix.
