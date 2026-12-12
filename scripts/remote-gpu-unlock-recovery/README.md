@@ -63,5 +63,6 @@ Placed 2026-12-12. Remote-side copies live in `oem@192.168.1.34:~/gpu-unlock-rec
 - `remote/on.sh`     promote trial to permanent    (sudo)
 - `remote/off.sh`    instant full revert + reboot   (sudo)  ← the “fix it” command
 - `remote/status.sh` read-only diagnosis            (no sudo)
+- `remote/tempwatch.sh` live heat monitor -> `temp.log`     (no sudo)
 - `remote/guard.sh` + `remote/gpu-unlock-guard.service`  auto-revert health guard
 - `recover.sh`       driver on the 5090 box: `./recover.sh wait|status|off`

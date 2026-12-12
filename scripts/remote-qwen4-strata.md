@@ -142,7 +142,9 @@ VRAM headless), never a speed lever. Use `remote-llm-mode.sh` / `remote-full-mod
   dmesg ends `gpu_unlock: unlocked`, SS0=0x88888888 held post-FLR, zero Xid. Measured on box (strata loaded, default clocks):
   BF16 8192^3 **113.2** / FP16 **108.6** TFLOPS (locked 54.4); strata prefill 3429, decode 210 tok/s (no regression);
   z-image 1024^2 8-step warm wall **7.4 s** (was 11.1 s), seed-777777 renders bit-identical (sha256 ba0d0b06...).
-  Guard unit removed after promotion; kit in ~/gpu-unlock-recovery/ stays (off.sh = instant revert). Reload-order note:
+  THERMAL validation (45 s sustained BF16 torture, same day): peak GPU 70 C vs slowdown 95 / shutdown 98; power touches
+  the fixed 320 W cap then SW-power-cap governs (318->225 W, clocks 1650->1260) - identical hardware governor as locked;
+  memory speed untouched (VRAM temp N/A on this SKU). Monitor: ~/gpu-unlock-recovery/tempwatch.sh [sec].  Guard unit removed after promotion; kit in ~/gpu-unlock-recovery/ stays (off.sh = instant revert). Reload-order note:
   strata :8080/load FAILS while ComfyUI holds models ("session state allocation failed") -> POST :8188/free first, then /load.
 - Recovery kit (placed 2026-12-12, INERT nothing enabled): `scripts/remote-gpu-unlock-recovery/` here + copy on the remote
   at `~/gpu-unlock-recovery/` (status.sh dry-run verified over SSH). Enable = ONE-BOOT trial (`trial.sh` grub-reboot entry;
