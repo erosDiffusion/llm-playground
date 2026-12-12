@@ -138,6 +138,13 @@ VRAM headless), never a speed lever. Use `remote-llm-mode.sh` / `remote-full-mod
   12.2 s (output sha256 starts `726d695b`), warm sampling 11.1 s. ComfyUI result caching
   replays identical graphs in ~0 s — always change the seed to measure.
 
+- Recovery kit (placed 2026-12-12, INERT nothing enabled): `scripts/remote-gpu-unlock-recovery/` here + copy on the remote
+  at `~/gpu-unlock-recovery/` (status.sh dry-run verified over SSH). Enable = ONE-BOOT trial (`trial.sh` grub-reboot entry;
+  default GRUB stays vanilla so any boot failure self-heals) + bounded auto-revert health guard; `off.sh` = the one-command fix.
+  CRITICAL: box is Wi-Fi-only (wlp7s0; wired enp6s0 NO CARRIER) -> wired-MAC WoL dead: use reboot, NEVER poweroff during a
+  trial; sudo needs a password (optional NOPASSWD sudoers line in the kit README - add at enable time for unattended agent recovery).
+  BIOS insurance items still unchecked (see kit README): Restore-on-AC=Power-On, Fast Boot off, primary display = iGPU.
+
 ## qwen4 across THIS LAN's engines (why harness beats hardware)
 
 | Engine (all = qwen4-35B-A3B) | Box | Decode | Prefill |

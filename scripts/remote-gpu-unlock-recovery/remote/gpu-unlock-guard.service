@@ -1,0 +1,10 @@
+[Unit]
+Description=gpu-unlock trial health guard
+After=multi-user.target network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/home/oem/gpu-unlock-recovery/guard.sh
+
+[Install]
+WantedBy=multi-user.target
