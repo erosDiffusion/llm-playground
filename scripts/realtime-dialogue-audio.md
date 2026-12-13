@@ -2,7 +2,7 @@
 
 Provenance: authored 2026-12-13 on this box (RTX 5090) + remote 3080 box.
 Canonical source: `/home/oem/Apps/deepseek-workspace/realtime-dialogue-audio/`
-(own git repo, commits `41b6238`+`0d296b9`+`0fb600a`+`f87c44b`+`721299e`+`aef008a`+`9c4f8d5`+`cfb0370`+`0c8145f`+`c50dad3`+`924aab5`; parent workspace repo ignores the dir).
+(own git repo, commits `41b6238`+`0d296b9`+`0fb600a`+`f87c44b`+`721299e`+`aef008a`+`9c4f8d5`+`cfb0370`+`0c8145f`+`c50dad3`+`924aab5`+`f2ef5cf`; parent workspace repo ignores the dir).
 ComfyUI pack deployed (copy) at `/home/oem/Progetti/ComfyUI/custom_nodes/comfyui-realtime-dialogue`.
 All numbers below are live-probe measurements from 2026-12-13.
 
@@ -107,7 +107,25 @@ next beat -> pacing to real TTS lengths proven; wire node has template widget
 + extra_instructions + 8 AUDIO outputs (duration_s = output index 9). Traps:
 API-format /prompt does NOT fill optional inputs with widget defaults (node
 run() needs python defaults); an unhandled exception in the TTS worker thread
-stalls the queue silently (guard result push). repo commit 924aab5).
+stalls the queue silently (guard result push; per-item try/except added).
+REWRITE mode (repo f2ef5cf, PROVEN at 0.5 MP: 5 beats -> 544x960 18.6 s):
+wire-node rewrite_instructions non-empty -> the node calls Qwen4 (3080 :8080)
+to rewrite beat sheet + user instructions into the full H3 6-section prompt
+(look/setting from instructions land in subject_definitions; every beat keeps
+exact speech in <d>[lang] "...""</d> at its timestamp + <Audio j> binding);
+template field unused then, failure falls back to template path. Turn node
+director_template widget = the FULL instruction Qwen4 gets for writing beats
+({scenes}/{topic} placeholders; flows /talk -> ssh -> sender --template; a
+widget default byte-equal to the built-in keeps feedback mode on its per-beat
+prompt). Outputs: SaveVideo prefix _v2c/rtda_turn -> ComfyUI output/_v2c/
+(the voice2comfy app's folder) + SaveText _v2c/rtda_prompt sidecar so the
+generated H3 prompt is inspectable. More traps: http.client SSE must
+SUBSCRIBE before triggering the stream (events broadcast pre-subscribe are
+lost) and after ONE socket timeout the response makefile is permanently dead
+('cannot read from timed out object') -> break to .done-marker polling, never
+keep reading; str.replace-based code patching must ASSERT anchors (silent
+miss = sender referenced a.template without argparse arg, died in ssh with
+stderr DEVNULL, masqueraded as a network timeout for two runs).
 Pack update = `cp -r <repo>/comfyui-realtime-dialogue ComfyUI/custom_nodes/` +
 page refresh (web only) or one ComfyUI restart (python). Never restart :8188
 without asking — user-managed. Restart gotcha (2026-12-13): pgrep pattern
