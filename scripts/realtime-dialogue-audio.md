@@ -2,7 +2,7 @@
 
 Provenance: authored 2026-12-13 on this box (RTX 5090) + remote 3080 box.
 Canonical source: `/home/oem/Apps/deepseek-workspace/realtime-dialogue-audio/`
-(own git repo, commits `41b6238` + `0d296b9`; parent workspace repo ignores the dir).
+(own git repo, commits `41b6238` + `0d296b9` + `0fb600a`; parent workspace repo ignores the dir).
 ComfyUI pack deployed (copy) at `/home/oem/Progetti/ComfyUI/custom_nodes/comfyui-realtime-dialogue`.
 All numbers below are live-probe measurements from 2026-12-13.
 
@@ -28,8 +28,12 @@ local-forward; the 3080 only ever posts to localhost:
         ssh -fN -L 18322:127.0.0.1:8322 oem@192.168.1.34   (run on 5090)
 5090: pull_relay.py --hub http://127.0.0.1:18322/drain -> receive_tts_node.py :8321
         SSE /events: turn_start|event|pcm|gap|scene_end|turn_end
-        GET /            -> live dashboard (log + waveform + audio)
+        GET /            -> player GUI (live log + waveform + audio + REPLAY library:
+                            per-scene clips out/scenes/<turn>_<n>.wav written at
+                            scene_end; GET /library lists turns+beats,
+                            GET /wav/<turn>[/<n>] serves audio, path-sanitized)
         POST /talk {prompt,scenes} -> ssh-spawns sender (turn trigger, CORS ok)
+        POST /stop {turn_id}      -> user stop: close turn now, partial published
 ```
 
 ## Run (per boot)
