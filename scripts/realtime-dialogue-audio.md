@@ -2,7 +2,7 @@
 
 Provenance: authored 2026-12-13 on this box (RTX 5090) + remote 3080 box.
 Canonical source: `/home/oem/Apps/deepseek-workspace/realtime-dialogue-audio/`
-(own git repo, initial commit `41b6238`; parent workspace repo ignores the dir).
+(own git repo, commits `41b6238` + `0d296b9`; parent workspace repo ignores the dir).
 ComfyUI pack deployed (copy) at `/home/oem/Progetti/ComfyUI/custom_nodes/comfyui-realtime-dialogue`.
 All numbers below are live-probe measurements from 2026-12-13.
 
@@ -62,7 +62,22 @@ input/dialogue_latest.wav), `realtime_dialogue_avatar.png` (Vidu S3 chain,
 audio-driven, duration floored to 0.5 s steps <= audio length).
 Pack update = `cp -r <repo>/comfyui-realtime-dialogue ComfyUI/custom_nodes/` +
 page refresh (web only) or one ComfyUI restart (python). Never restart :8188
-without asking — user-managed.
+without asking — user-managed. Restart gotcha (2026-12-13): pgrep pattern
+`main.py --listen` also matches the OLD restart bash wrapper -> SIGINT went to
+the wrapper, port stayed bound; match `venv/bin/python main\.py` or use the
+known python PID, and verify the port is FREE before relaunching.
+
+Player semantics (graph anchor for the live stream — ComfyUI cannot stream
+through the graph): queueing RTDialogueTurn HOLDS execution until the SSE
+stream is over AND the turn's audio has played out (`hold_until_played`, default
+on; beats + measured durations print to the ComfyUI console, the node's
+fire-widget paints the live tail; measured 13.0 s total for an 11.44 s turn).
+User stop = ComfyUI Cancel/Interrupt -> node POSTs `/stop {turn_id}`: TTS node
+closes the turn immediately (partial wav published), drops late events, clients
+get an early `turn_end`. Outputs OPTIONAL — the node alone in a graph is a pure
+live show (panel + Stream node read SSE, never the graph). Verified 2026-12-13:
+natural hold run success 13.0 s; interrupt run cancelled with no outputs and
+partial track published.
 
 ## Verified numbers (2026-12-13 probes)
 
