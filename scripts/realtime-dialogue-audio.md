@@ -2,7 +2,7 @@
 
 Provenance: authored 2026-12-13 on this box (RTX 5090) + remote 3080 box.
 Canonical source: `/home/oem/Apps/deepseek-workspace/realtime-dialogue-audio/`
-(own git repo, commits `41b6238` + `0d296b9` + `0fb600a`; parent workspace repo ignores the dir).
+(own git repo, commits `41b6238` + `0d296b9` + `0fb600a` + `f87c44b`; parent workspace repo ignores the dir).
 ComfyUI pack deployed (copy) at `/home/oem/Progetti/ComfyUI/custom_nodes/comfyui-realtime-dialogue`.
 All numbers below are live-probe measurements from 2026-12-13.
 
@@ -32,7 +32,8 @@ local-forward; the 3080 only ever posts to localhost:
                             per-scene clips out/scenes/<turn>_<n>.wav written at
                             scene_end; GET /library lists turns+beats,
                             GET /wav/<turn>[/<n>] serves audio, path-sanitized)
-        POST /talk {prompt,scenes} -> ssh-spawns sender (turn trigger, CORS ok)
+        POST /talk {prompt,scenes,voice} -> ssh-spawns sender (turn trigger, CORS ok)
+        GET /voices -> 27 predefined voice names + language map (see below)
         POST /stop {turn_id}      -> user stop: close turn now, partial published
 ```
 
@@ -58,8 +59,16 @@ Strata key = env `STRATA_API_KEY` (LAN dummy key, see remote-qwen4-strata.md).
 Pack `comfyui-realtime-dialogue` = node **RT Dialogue Turn (trigger)** (queue =
 live turn: POST /talk, waits for `.done`, returns AUDIO+transcript+wav_path; ⚡
 widget = fire without queue) + node **RT Dialogue Stream** (passive live viewer,
-no sockets by design: paints SSE transcript in node body) + "RT Dialogue"
-bottom panel (append log + waveform + 🔊). Workflows (drop-PNG, in repo):
+no sockets by design: paints SSE transcript in node body) + "🎙 RT Dialogue"
+DOM drawer (this ComfyUI build has NO registerBottomPanel/sidebar-tab API;
+the extension mounts its own fixed bottom-right tab; log + waveform + 🔊).
+Frontend widget contract (learned 2026-12-13, headless-Chrome console capture
+is the way to see ComfyUI frontend errors): custom widgets need `draw` or the
+Vue GraphView renderer throws; geometry differs per renderer — legacy canvas:
+`draw(ctx)` + `w.last_pos/last_size`; Vue GraphView (WidgetLegacy row):
+`draw(ctx, node, width, y, height)` row-local coords; redraw via
+`w.triggerDraw?.() + app.canvas.setDirty(true)`; mouse handler `(e, [x,y], node)`
+works on both. Workflows (drop-PNG, in repo):
 `comfyui/realtime_dialogue_onequeue.png` (Queue = full turn → PreviewAudio +
 SaveAudio + SaveText), `realtime_dialogue_audio.png` (replay of
 input/dialogue_latest.wav), `realtime_dialogue_avatar.png` (Vidu S3 chain,
@@ -82,6 +91,21 @@ get an early `turn_end`. Outputs OPTIONAL — the node alone in a graph is a pur
 live show (panel + Stream node read SSE, never the graph). Verified 2026-12-13:
 natural hold run success 13.0 s; interrupt run cancelled with no outputs and
 partial track published.
+
+## Voice & prosody (verified 2026-12-13, turn tvoice1)
+Pocket TTS voices = per-turn `voice` param (node `turn_voice` map, lazy
+`model.get_state_for_audio_prompt(name)` cached; ~9 s first load incl HF auth
+download, instant after). 27 predefined names
+(`pocket_tts.utils.utils._ORIGINS_OF_PREDEFINED_VOICES`; language defaults in
+`pocket_tts.default_parameters.DEFAULT_VOICE_FOR_LANGUAGE`: it→giovanni,
+es→lola, de→juergen, pt→rafael, fr→estelle, nl→daan, else alba). ANY wav/mp3
+path or http/hf URL = zero-shot clone of speaker AND style/prosody
+(`get_state_for_audio_prompt` also takes .safetensors states; fixed cloned
+voice: `python -m pocket_tts export-voice ref.wav state.safetensors`).
+No speed/SSML knobs (temp/EOS constants in default_parameters): **pacing and
+inflection = punctuation followed literally** (comma=brief pause, .../—=dramatic
+pause, ?=rising, !=energy; short clauses faster); language = text-driven, pick
+matching native voice for accent. Sender DEFAULT_PROMPT teaches Qwen4 these.
 
 ## Verified numbers (2026-12-13 probes)
 
