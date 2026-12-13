@@ -2,7 +2,7 @@
 
 Provenance: authored 2026-12-13 on this box (RTX 5090) + remote 3080 box.
 Canonical source: `/home/oem/Apps/deepseek-workspace/realtime-dialogue-audio/`
-(own git repo, commits `41b6238` + `0d296b9` + `0fb600a` + `f87c44b` + `721299e`; parent workspace repo ignores the dir).
+(own git repo, commits `41b6238`+`0d296b9`+`0fb600a`+`f87c44b`+`721299e`+`aef008a`+`9c4f8d5`; parent workspace repo ignores the dir).
 ComfyUI pack deployed (copy) at `/home/oem/Progetti/ComfyUI/custom_nodes/comfyui-realtime-dialogue`.
 All numbers below are live-probe measurements from 2026-12-13.
 
@@ -108,6 +108,13 @@ No speed/SSML knobs (temp/EOS constants in default_parameters): **pacing and
 inflection = punctuation followed literally** (comma=brief pause, .../—=dramatic
 pause, ?=rising, !=energy; short clauses faster); language = text-driven, pick
 matching native voice for accent. Sender DEFAULT_PROMPT teaches Qwen4 these.
+GATING (probe 2026-12-13): cloning needs the FULL kyutai/pocket-tts weights
+which are GATED (403 for the box token, account "Iwannapose", until terms
+accepted on the model page); the lib then auto-falls back to a
+weights_path_without_voice_cloning variant (predefined voices work, clone
+requests raise VOICE_CLONING_UNSUPPORTED -> node warns + uses default).
+Accept terms once -> first clone use downloads full weights automatically.
+Bare voice filenames resolve in ComfyUI input/ (drop a clone wav there).
 
 ## Verified numbers (2026-12-13 probes)
 
