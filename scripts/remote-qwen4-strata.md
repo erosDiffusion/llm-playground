@@ -163,6 +163,18 @@ VRAM headless), never a speed lever. Use `remote-llm-mode.sh` / `remote-full-mod
   enabling? Diagnose = `~/gpu-unlock-recovery/status.sh`; fix in one command = `sudo bash ~/gpu-unlock-recovery/off.sh`
   (drops the GRUB flag + reboots; monitor, autologin Cinnamon and VNC :0/5900/6080 all return — verified 2026-12-13,
   screenshot taken over x11vnc itself). Re-arm speed with `on.sh` when a headless setup is acceptable.
+- **Same day, unlock + desktop side by side (user request)**: fallback chain installed on the box (user units `boxx11vnc`
+  waits for :0 to accept connections and only then binds 5900; `boxxvnc` = TigerVNC Xvnc :1 2560x1440 on 5900 ONLY when
+  :0 never comes up; `boxdesktop` = cinnamon2d inside Xvnc; RestartPreventExitStatus=101 keeps the unused chain quiet —
+  self-selecting at every boot, no marker needed). Finding: an unlock boot does NOT always kill X — this reboot came up
+  with GPU-accelerated lightdm Cinnamon on :0 in headless fallback (x11vnc as usual, user saw the desktop via VNC);
+  the morning hang was the VT/fbcon wedge (non-deterministic), so the Xvnc chain is insurance, not the default.
+  Physical monitor still dark while unlocked (display engine off) — desktop visible via VNC only; for the monitor, plug
+  into the motherboard iGPU. Re-bench with unlock + desktop ON (probe 2026-12-13, ~4 GB free for Comfy after X + strata
+  unloaded during the run): BF16 8192³ **112.2** / FP16 **108.5** TFLOPS (vs 54.4 locked, 113.2 headless-unlocked ref);
+  z-image 1024² 8-step seed-777777 output **bit-identical** (sha256 `ba0d0b06…` = Dec-12 ref), cold 13.9 s, warm wall
+  **7.8–7.9 s** (ref 7.4 s headless / 11.1 s locked); strata decode sanity ~260 tok/s burst (no regression, ref 183–210).
+  Bench protocol reminder: identical graph = ComfyUI cache replay in ~0 s — re-seed when timing.
 
 ## qwen4 across THIS LAN's engines (why harness beats hardware)
 
