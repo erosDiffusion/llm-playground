@@ -2,7 +2,7 @@
 
 Provenance: authored 2026-12-13 on this box (RTX 5090) + remote 3080 box.
 Canonical source: `/home/oem/Apps/deepseek-workspace/realtime-dialogue-audio/`
-(own git repo, commits `41b6238` + `0d296b9` + `0fb600a` + `f87c44b`; parent workspace repo ignores the dir).
+(own git repo, commits `41b6238` + `0d296b9` + `0fb600a` + `f87c44b` + `721299e`; parent workspace repo ignores the dir).
 ComfyUI pack deployed (copy) at `/home/oem/Progetti/ComfyUI/custom_nodes/comfyui-realtime-dialogue`.
 All numbers below are live-probe measurements from 2026-12-13.
 
@@ -68,7 +68,9 @@ Vue GraphView renderer throws; geometry differs per renderer — legacy canvas:
 `draw(ctx)` + `w.last_pos/last_size`; Vue GraphView (WidgetLegacy row):
 `draw(ctx, node, width, y, height)` row-local coords; redraw via
 `w.triggerDraw?.() + app.canvas.setDirty(true)`; mouse handler `(e, [x,y], node)`
-works on both. Workflows (drop-PNG, in repo):
+works on both. Vue GraphView sizes widget ROWS from `w.computedHeight` (computeLayout
+is ignored there; unset custom rows clip at ~20px -> set computedHeight; keep it in
+sync on node resize; node min width/height via `node.min_size`). Workflows (drop-PNG, in repo):
 `comfyui/realtime_dialogue_onequeue.png` (Queue = full turn → PreviewAudio +
 SaveAudio + SaveText), `realtime_dialogue_audio.png` (replay of
 input/dialogue_latest.wav), `realtime_dialogue_avatar.png` (Vidu S3 chain,
