@@ -2,7 +2,7 @@
 
 Provenance: authored 2026-12-13 on this box (RTX 5090) + remote 3080 box.
 Canonical source: `/home/oem/Apps/deepseek-workspace/realtime-dialogue-audio/`
-(own git repo, commits `41b6238`+`0d296b9`+`0fb600a`+`f87c44b`+`721299e`+`aef008a`+`9c4f8d5`+`cfb0370`+`0c8145f`; parent workspace repo ignores the dir).
+(own git repo, commits `41b6238`+`0d296b9`+`0fb600a`+`f87c44b`+`721299e`+`aef008a`+`9c4f8d5`+`cfb0370`+`0c8145f`+`c50dad3`+`924aab5`; parent workspace repo ignores the dir).
 ComfyUI pack deployed (copy) at `/home/oem/Progetti/ComfyUI/custom_nodes/comfyui-realtime-dialogue`.
 All numbers below are live-probe measurements from 2026-12-13.
 
@@ -94,8 +94,20 @@ H3-schema prompt with cues as timed <d>[lang] shots, up to 3 scene audios as
 independent AUDIO refs -> MiniMaxH3ReferenceToVideo ref_audios.ref_audio_0..2
 referenced as <Audio 1..3>, total duration+pad -> ComfyMath length math) +
 LoadImage = single starting frame <Picture 1>; built on a COPY of voice2comfy's
-workflow_api.json, voice2comfy untouched; H3 standalone ref audios cap = 3 per
-comfy_extras/nodes_minimax_h3.py; smoke 3-scene turn -> 3 refs 8.8 s).
+workflow_api.json, voice2comfy untouched; H3 standalone ref-audio slots = 8 via
+LOCAL PATCH in comfy_extras/nodes_minimax_h3.py (autogrow max 3->8, comment
+"local patch" -- RE-APPLY after ComfyUI updates; execute() never capped).
+PROVEN end-to-end at 0.5 MP (544x960, 20.75 s h264+aac, ~3 min incl. model load
+with Strata floored): turn node inputs scenes 1..8 + feedback -> sender
+--feedback = Qwen4 writes ONE beat per request, the 5090 node pushes each
+scene_end measurement (audio_s/start_ms) to the 3080 hub (POST /result, GET
+/result/<tid>/<scene>) and the sender feeds MEASURED back to Qwen4 before the
+next beat -> pacing to real TTS lengths proven; wire node has template widget
+({SUBJECT} {EXTRA} {DURATION} {RETENTION} {SHOTS} {SOUNDSCAPE}, SHOTS required)
++ extra_instructions + 8 AUDIO outputs (duration_s = output index 9). Traps:
+API-format /prompt does NOT fill optional inputs with widget defaults (node
+run() needs python defaults); an unhandled exception in the TTS worker thread
+stalls the queue silently (guard result push). repo commit 924aab5).
 Pack update = `cp -r <repo>/comfyui-realtime-dialogue ComfyUI/custom_nodes/` +
 page refresh (web only) or one ComfyUI restart (python). Never restart :8188
 without asking — user-managed. Restart gotcha (2026-12-13): pgrep pattern
