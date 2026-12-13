@@ -2,7 +2,7 @@
 
 Provenance: authored 2026-12-13 on this box (RTX 5090) + remote 3080 box.
 Canonical source: `/home/oem/Apps/deepseek-workspace/realtime-dialogue-audio/`
-(own git repo, commits `41b6238`+`0d296b9`+`0fb600a`+`f87c44b`+`721299e`+`aef008a`+`9c4f8d5`; parent workspace repo ignores the dir).
+(own git repo, commits `41b6238`+`0d296b9`+`0fb600a`+`f87c44b`+`721299e`+`aef008a`+`9c4f8d5`+`cfb0370`+`0c8145f`; parent workspace repo ignores the dir).
 ComfyUI pack deployed (copy) at `/home/oem/Progetti/ComfyUI/custom_nodes/comfyui-realtime-dialogue`.
 All numbers below are live-probe measurements from 2026-12-13.
 
@@ -68,13 +68,34 @@ Vue GraphView renderer throws; geometry differs per renderer — legacy canvas:
 `draw(ctx)` + `w.last_pos/last_size`; Vue GraphView (WidgetLegacy row):
 `draw(ctx, node, width, y, height)` row-local coords; redraw via
 `w.triggerDraw?.() + app.canvas.setDirty(true)`; mouse handler `(e, [x,y], node)`
-works on both. Vue GraphView sizes widget ROWS from `w.computedHeight` (computeLayout
-is ignored there; unset custom rows clip at ~20px -> set computedHeight; keep it in
-sync on node resize; node min width/height via `node.min_size`). Workflows (drop-PNG, in repo):
+works on both. ROW SIZING (corrected 2026-12-13, CDP both-mode proof): Vue
+GraphView measures rows via litegraph measureWidget -> `w.computeSize(wid)`
+makes a FIXED row; `w.computedHeight` is IGNORED by Vue (renderer overwrites it;
+only getWidgetBounding reads it — the earlier note here was wrong). The LEGACY
+canvas ALWAYS calls draw with fixed height NODE_WIDGET_HEIGHT=20 — custom tall
+rows must span themselves: start at the y arg, extend to the NEXT widget's `.y`
+(legacy stacks widgets evenly over node height). `region()` in stream.js picks
+the renderer by ctx.canvas class (Vue row canvas has 'w-full', graph canvas has
+'inset-0 size-full'). mouse hit-test: Vue = e.offsetX/Y row-local CSS px
+(rescale by drawW/canvas.clientWidth), legacy = core [x,y] node-local pair —
+accept both. The RT Dialogue Stream node body IS the full live player (status
+dot, play-audio toggle, grouped colored log with playing-line highlight,
+waveform strip) in BOTH modes; replay library stays in the :8321 GUI/drawer,
+not in the node. Acceptance harness: headless Chrome :9333 + websocket-client,
+flip `Comfy.VueNodes.Enabled` via `app.ui.settings.setSettingValue` (NOT
+setSettingValueById), load graph, curl /talk, screenshot. Workflows (drop-PNG, in repo):
 `comfyui/realtime_dialogue_onequeue.png` (Queue = full turn → PreviewAudio +
 SaveAudio + SaveText), `realtime_dialogue_audio.png` (replay of
 input/dialogue_latest.wav), `realtime_dialogue_avatar.png` (Vidu S3 chain,
-audio-driven, duration floored to 0.5 s steps <= audio length).
+audio-driven, duration floored to 0.5 s steps <= audio length),
+`realtime_dialogue_h3.png|.workflow.json|.api.json` (ONE shot video: RTDialogueTurn
+-> node RTDialogueH3Prompt (reads events_<tid>.jsonl + scenes clips; emits
+H3-schema prompt with cues as timed <d>[lang] shots, up to 3 scene audios as
+independent AUDIO refs -> MiniMaxH3ReferenceToVideo ref_audios.ref_audio_0..2
+referenced as <Audio 1..3>, total duration+pad -> ComfyMath length math) +
+LoadImage = single starting frame <Picture 1>; built on a COPY of voice2comfy's
+workflow_api.json, voice2comfy untouched; H3 standalone ref audios cap = 3 per
+comfy_extras/nodes_minimax_h3.py; smoke 3-scene turn -> 3 refs 8.8 s).
 Pack update = `cp -r <repo>/comfyui-realtime-dialogue ComfyUI/custom_nodes/` +
 page refresh (web only) or one ComfyUI restart (python). Never restart :8188
 without asking — user-managed. Restart gotcha (2026-12-13): pgrep pattern
