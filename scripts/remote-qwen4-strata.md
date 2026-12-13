@@ -152,6 +152,17 @@ VRAM headless), never a speed lever. Use `remote-llm-mode.sh` / `remote-full-mod
   CRITICAL: box is Wi-Fi-only (wlp7s0; wired enp6s0 NO CARRIER) -> wired-MAC WoL dead: use reboot, NEVER poweroff during a
   trial; sudo needs a password (optional NOPASSWD sudoers line in the kit README - add at enable time for unattended agent recovery).
   BIOS insurance items still unchecked (see kit README): Restore-on-AC=Power-On, Fast Boot off, primary display = iGPU.
+- **DISPLAY COST of the unlock (found 2026-12-13, probe: journalctl -k + Xorg log)**: while unlocked, the 3080's
+  display engine is OFF — kernel shows `nv_vbios_call: cannot call the VBIOS. INT10 vector not in ROM` then
+  `[drm] Cannot find any crtc or sizes` on 0000:01:00.0. Consequence: Xorg's nvidia driver hangs in screen-probe
+  (greeter never starts, monitor black, x11vnc can't attach :0, so noVNC :6080 has nothing on :5900). The VT layer can
+  wedge too (fbcon rebinds nvidia->i915, `chvt` blocks). Compute is untouched (ComfyUI + strata ran normally).
+  Headless X recipes (UseDisplayDevice None / Xvfb+Xdummy workarounds) were tried the same day: X still hangs on the
+  dead display path -> keep-unlock-with-desktop on this card needs the monitor on the motherboard iGPU instead.
+- **Standing rule**: unlock ON = headless render box only (no monitor, no X desktop, no VNC). Lost the desktop after
+  enabling? Diagnose = `~/gpu-unlock-recovery/status.sh`; fix in one command = `sudo bash ~/gpu-unlock-recovery/off.sh`
+  (drops the GRUB flag + reboots; monitor, autologin Cinnamon and VNC :0/5900/6080 all return — verified 2026-12-13,
+  screenshot taken over x11vnc itself). Re-arm speed with `on.sh` when a headless setup is acceptable.
 
 ## qwen4 across THIS LAN's engines (why harness beats hardware)
 
